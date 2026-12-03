@@ -15,10 +15,8 @@ class Settings(BaseSettings):
     auto_migrate: bool = True            # 起動時に alembic upgrade head を自動実行
 
     # ---- AI 主播の LLM ----
-    # auto: キーが設定されている方を使う(両方あれば Anthropic)/ anthropic / openai / none(ルール応答のみ)
+    # auto / openai: OPENAI_API_KEY があれば OpenAI を使う(空ならルール応答)/ none: LLM を使わない
     llm_provider: str = "auto"
-    anthropic_api_key: str = ""          # 空なら LLM を使わず、ルール応答で動く
-    anthropic_model: str = "claude-sonnet-5"   # 使うモデルは .env の ANTHROPIC_MODEL で変更できる
     host_name: str = "ハナ"
     reply_max_chars: int = 90            # 1回の返答の文字数の上限(プロンプトで指示し、コードでも切り詰める)
     reply_min_interval: float = 4.0      # AI の返答と返答の最小間隔(秒)。連続で話しすぎない・費用を抑える

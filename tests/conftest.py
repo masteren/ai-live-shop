@@ -16,7 +16,6 @@ os.environ.update(
     TTS_PROVIDER="none",
     LLM_PROVIDER="none",
     PASSWORD_ITERATIONS="1000",       # テストを速くする(本番の既定は 60 万回)
-    ANTHROPIC_API_KEY="",
     OPENAI_API_KEY="",
     AUDIO_DIR=f"{_tmpdir}/audio",
     LOG_LEVEL="WARNING",

@@ -9,7 +9,7 @@ sequenceDiagram
   participant DB as DB
   participant Q as AI キュー
   participant H as AI ホスト worker
-  participant C as LLM(Claude / OpenAI)
+  participant C as LLM(OpenAI)
   participant T as VOICEVOX
   participant All as 全視聴者
 

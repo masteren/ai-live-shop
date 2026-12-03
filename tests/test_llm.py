@@ -1,4 +1,4 @@
-"""LLM Provider(Anthropic / OpenAI)と、返答の解釈・縮退。通信は httpx.MockTransport で置き換える"""
+"""LLM Provider(OpenAI)と、返答の解釈・縮退。通信は httpx.MockTransport で置き換える"""
 import json
 
 import httpx
@@ -7,16 +7,9 @@ import pytest
 from app import llm as llm_mod
 from app.ai_host import host, parse_llm_reply
 from app.host_rules import FOREIGN_FALLBACK
-from app.llm import AnthropicLLM, OpenAILLM, build_llm
+from app.llm import OpenAILLM, build_llm
 
 GOOD = json.dumps({"reply": "マグは1,880円です。", "product_id": 2, "emotion": "happy"}, ensure_ascii=False)
-
-
-def anthropic_transport(text, calls, status=200):
-    def handler(request):
-        calls.append(request)
-        return httpx.Response(status, json={"content": [{"type": "text", "text": text}]})
-    return httpx.MockTransport(handler)
 
 
 def openai_transport(text, calls, status=200):
@@ -35,18 +28,7 @@ def use_llm():
     host.llm, host.history = original, []
 
 
-# ---------- 2社のリクエスト形式の違い ----------
-async def test_anthropic_request_shape():
-    calls = []
-    out = await AnthropicLLM("key-a", "claude-x", anthropic_transport(GOOD, calls)).complete(
-        "SYSTEM", [{"role": "user", "content": "taro: いくら?"}])
-    body = json.loads(calls[0].content)
-    assert out == GOOD
-    assert str(calls[0].url) == "https://api.anthropic.com/v1/messages"
-    assert calls[0].headers["x-api-key"] == "key-a"
-    assert body["system"] == "SYSTEM" and body["messages"][0]["role"] == "user"      # system は別フィールド
-
-
+# ---------- リクエストの形 ----------
 async def test_openai_request_shape():
     calls = []
     out = await OpenAILLM("key-o", "gpt-x", "https://api.openai.com/v1/", openai_transport(GOOD, calls)).complete(
@@ -60,17 +42,16 @@ async def test_openai_request_shape():
 
 
 # ---------- どの Provider を使うか ----------
-@pytest.mark.parametrize("provider,a_key,o_key,expected", [
-    ("auto", "", "", type(None)),
-    ("auto", "", "ok", OpenAILLM),
-    ("auto", "ak", "ok", AnthropicLLM),        # 両方あれば Anthropic
-    ("openai", "ak", "ok", OpenAILLM),         # 明示すればそちら
-    ("none", "ak", "ok", type(None)),
-    ("openai", "ak", "", type(None)),
+@pytest.mark.parametrize("provider,o_key,expected", [
+    ("auto", "", type(None)),
+    ("auto", "ok", OpenAILLM),
+    ("openai", "ok", OpenAILLM),
+    ("openai", "", type(None)),
+    ("none", "ok", type(None)),                # キーがあっても使わない
+    ("anthropic", "ok", type(None)),           # 対応をやめた値は使わない(警告を出す)
 ])
-def test_build_llm_selection(monkeypatch, provider, a_key, o_key, expected):
+def test_build_llm_selection(monkeypatch, provider, o_key, expected):
     monkeypatch.setattr(llm_mod.settings, "llm_provider", provider)
-    monkeypatch.setattr(llm_mod.settings, "anthropic_api_key", a_key)
     monkeypatch.setattr(llm_mod.settings, "openai_api_key", o_key)
     assert isinstance(build_llm(), expected)
 
@@ -97,13 +78,9 @@ def test_parse_truncates_overlong_reply():
 
 
 # ---------- ホスト全体:LLM の返答を使う/使えないときは縮退 ----------
-@pytest.mark.parametrize("make", [
-    lambda t: AnthropicLLM("k", "m", anthropic_transport(GOOD, t)),
-    lambda t: OpenAILLM("k", "m", "https://api.openai.com/v1", openai_transport(GOOD, t)),
-])
-async def test_host_uses_llm_reply_and_keeps_history(use_llm, make):
+async def test_host_uses_llm_reply_and_keeps_history(use_llm):
     calls = []
-    use_llm(make(calls))
+    use_llm(OpenAILLM("k", "m", "https://api.openai.com/v1", openai_transport(GOOD, calls)))
     assert await host._generate("taro", "マグはいくら?") == ("マグは1,880円です。", 2, "happy")
     await host._generate("taro", "在庫は?")
     second = json.loads(calls[1].content)
@@ -119,7 +96,7 @@ async def test_host_falls_back_when_api_fails(use_llm):
 
 
 async def test_host_falls_back_when_llm_returns_non_json(use_llm):
-    use_llm(AnthropicLLM("k", "m", anthropic_transport("JSONではない返答です", [])))
+    use_llm(OpenAILLM("k", "m", "https://api.openai.com/v1", openai_transport("JSONではない返答です", [])))
     reply, pid, _ = await host._generate("taro", "マグはいくら?")
     assert "JSON" not in reply and pid == 2 and "1,880円" in reply            # 生の出力を視聴者に見せない
 

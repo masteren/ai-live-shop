@@ -6,7 +6,7 @@
 - 名前は「AIライブショップ」(画面・README に出す名前。iOS のホーム画面のアイコン名だけは、全部入らないので略称「AIライブ」)。GitHub のリポジトリ名は `ai-live-shop`(2026-11-17 に ai-live-commerce から変更。旧 URL は GitHub が転送する)。手元のフォルダも `ai-live-shop`(2026-11-18 に変更)。サーバのディレクトリ・Docker のプロジェクト名(docker-compose.yml の `name:`)・Bundle ID は旧名 `ai-live-commerce` / `AILiveCommerce` のまま(変えると配置・データ・署名に影響するため)。
 - 学校の「就職作品プレゼンテーション」(2027年2月18日 or 19日)に出す就職作品。作者の志望はフルスタック/バックエンド。
 - 作者は「先に動くものを作り、あとから理解する」方針。変更のたびに `docs/learning/NN-*.md`(中国語の学習ノート:何を変えたか・なぜか・自己チェック問題)を書く。
-- **機能追加は一区切り。** これからの優先は ①中核機能の実動確認(Claude API の実キーでの応答、VOICEVOX の音声)②作者自身の理解(学習ノート 01〜26)。新機能を足す前に、本当に必要か確認すること。
+- **機能追加は一区切り。** これからの優先は ①中核機能の実動確認(VOICEVOX の音声)②作者自身の理解(学習ノート 01〜29)。新機能を足す前に、本当に必要か確認すること。
 
 ## 会話と文書の言語
 - 作者への返答・学習ノート:中国語(簡体字)
@@ -40,8 +40,9 @@ TEST_RUNNER_API_BASE=http://127.0.0.1:8011 xcodebuild test -project ios/AILiveCo
 
 ## 未着手・保留
 - (済)iOS 実機(iPhone 15)で確認:主要フロー・バックグラウンド復帰・音声(消音スイッチがオンでも再生)。実機での UI テストは `-destination 'id=<端末ID>'`、サーバは `--host 0.0.0.0`、接続先は Mac の LAN の IP。無料アカウントの署名は 7 日で切れる(Xcode から再インストール)
-- (済)OpenAI の実キー(gpt-4o-mini)でホストの応答を確認。作り話・数字の誤り・感情の偏りを、プロンプト修正とコード側の検証(`facts_are_consistent` など)で対処。Anthropic 側は実キー未確認
+- (済)OpenAI の実キー(gpt-4o-mini)でホストの応答を確認。作り話・数字の誤り・感情の偏りを、プロンプト修正とコード側の検証(`facts_are_consistent` など)で対処
 - (済)OpenAI のモデルを gpt-6-luna に変更(2026-11-18)。gpt-4o-mini は 2027-01-14 に停止されるため。多言語 16 件×3 回の比較で、日本語以外の返答の正答は gpt-6-luna 42/42、gpt-4o-mini 37/42
+- (済)LLM は OpenAI だけを使う(2026-12-03 に Anthropic(Claude)への対応を削除。使っておらず、実キーでの確認もしていなかったため)
 - LLM を実際に呼ぶ確認は作者の了承を得てから(費用が発生する)
 - VOICEVOX を起動しての音声・口パクの確認
 - (済)サーバへのデプロイ:https://live.masteren.cloud(2026-11-16。最初は masteren.online で公開し、同日に masteren.cloud へ移った)。Docker(アプリ・MySQL・VOICEVOX)+ サーバの Nginx + Let's Encrypt。手順は deploy/README.md、更新は `./deploy/deploy.sh`。公開版は OpenAI を使う(プリペイド残高が上限。2027-02-01 に失効)
