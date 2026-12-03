@@ -141,7 +141,10 @@ async def test_registration_is_rate_limited_per_ip(client, monkeypatch):
 async def test_admin_token_guessing_is_rate_limited(client, monkeypatch):
     from app.routers import admin as admin_mod
     monkeypatch.setattr(admin_mod.admin_limiter, "limit", 3)
-    codes = [(await client.get("/api/admin/stats", headers={"X-Admin-Token": f"guess{i}"})).status_code for i in range(3)]
+    codes = [
+        (await client.get("/api/admin/stats", headers={"X-Admin-Token": f"guess{i}"})).status_code
+        for i in range(3)
+    ]
     assert codes == [401, 401, 401]
     # 上限に達した後は、正しいトークンでも一定時間は拒否(総当たりを続けても意味がない)
     assert (await client.get("/api/admin/stats", headers={"X-Admin-Token": "test-token"})).status_code == 429
@@ -174,7 +177,9 @@ async def test_validation_errors_are_one_japanese_sentence(client):
 async def _expiry_seconds_from_now() -> float:
     from datetime import timezone
     async with SessionLocal() as db:
-        exp = (await db.execute(AuthSession.__table__.select())).first().expires_at
+        row = (await db.execute(AuthSession.__table__.select())).first()
+    assert row is not None
+    exp = row.expires_at
     if exp.tzinfo is None:
         exp = exp.replace(tzinfo=timezone.utc)
     return (exp - now_utc()).total_seconds()
@@ -214,7 +219,10 @@ async def test_bearer_session_is_extended_too(client, make_client):
     async with SessionLocal() as db:
         rows = (await db.execute(AuthSession.__table__.select())).all()
     from datetime import timezone
-    extended = [(r.expires_at.replace(tzinfo=timezone.utc) if r.expires_at.tzinfo is None else r.expires_at) > now_utc() + timedelta(days=1) for r in rows]
+
+    def _aware(dt):
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+    extended = [_aware(r.expires_at) > now_utc() + timedelta(days=1) for r in rows]
     assert sorted(extended) == [False, True]      # 延長されるのは今回使ったセッション(アプリ)だけ。ブラウザ側はそのまま
 
 
@@ -229,7 +237,9 @@ async def test_pages_have_content_security_policy(client):
         assert "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
     # 視聴者ページの importmap だけは、中身のハッシュで許可されている
     html = (await client.get("/")).text
-    importmap = re.search(r'<script type="importmap">(.*?)</script>', html, re.S).group(1)
+    m = re.search(r'<script type="importmap">(.*?)</script>', html, re.S)
+    assert m is not None
+    importmap = m.group(1)
     digest = base64.b64encode(hashlib.sha256(importmap.encode()).digest()).decode()
     assert f"'sha256-{digest}'" in (await client.get("/")).headers["content-security-policy"]
     # ページに埋め込まれたスクリプトは importmap 以外にない(onclick なども含めて)

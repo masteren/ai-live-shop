@@ -1,5 +1,6 @@
 """LLM Provider(OpenAI)と、返答の解釈・縮退。通信は httpx.MockTransport で置き換える"""
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -73,7 +74,9 @@ def test_parse_ignores_unknown_product_and_emotion():
 
 
 def test_parse_truncates_overlong_reply():
-    reply, _, _ = parse_llm_reply(json.dumps({"reply": "あ" * 1000}), set())
+    parsed = parse_llm_reply(json.dumps({"reply": "あ" * 1000}), set())
+    assert parsed is not None
+    reply, _, _ = parsed
     assert len(reply) <= 181 and reply.endswith("…")       # reply_max_chars(90) の 2 倍 + 省略記号
 
 
@@ -133,7 +136,7 @@ async def test_host_overrides_normal_emotion_for_low_stock(use_llm):
 
 
 # ---------- 事実の検証:数字は DB と照合、存在しない案内先は削る ----------
-def _products():
+def _products() -> list[Any]:     # テスト用の SimpleNamespace を Product の代わりに使う
     from test_host_rules import PRODUCTS
     return PRODUCTS
 
@@ -319,7 +322,8 @@ def test_strip_fake_referrals_in_other_languages():
 def test_parse_reply_allows_longer_text_for_alphabets():
     """英語などは同じ内容でも文字数が多いので、日本語の上限で切らない"""
     english = "word " * 60
-    assert parse_llm_reply(json.dumps({"reply": english}), set())[0] == english.strip()
+    parsed = parse_llm_reply(json.dumps({"reply": english}), set())
+    assert parsed is not None and parsed[0] == english.strip()
 
 
 async def test_chinese_comment_gets_chinese_reply_or_chinese_fallback(use_llm):

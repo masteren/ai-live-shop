@@ -40,7 +40,6 @@ logger = logging.getLogger("app")
 comment_limiter = SlidingWindowLimiter(settings.comment_rate_limit, settings.comment_rate_window)
 
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # テーブル構造は Alembic のマイグレーション(migrations/)で管理。初回起動時は見本の商品を入れる

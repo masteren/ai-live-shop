@@ -76,5 +76,5 @@ async def security_headers(request, call_next):
 
 
 def install(app: FastAPI) -> None:
-    app.add_exception_handler(RequestValidationError, validation_error)
+    app.exception_handler(RequestValidationError)(validation_error)
     app.middleware("http")(security_headers)

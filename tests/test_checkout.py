@@ -116,7 +116,8 @@ async def test_order_history_is_limited(client):
     csrf = await register(client)
     for _ in range(3):
         assert (await client.post("/api/cart", json={"product_id": 2, "quantity": 1}, headers=csrf)).status_code == 200
-        assert (await client.post("/api/orders/checkout", json={"payment_method": "paypay"}, headers=csrf)).status_code == 200
+        r = await client.post("/api/orders/checkout", json={"payment_method": "paypay"}, headers=csrf)
+        assert r.status_code == 200
     all_orders = (await client.get("/api/orders")).json()
     two = (await client.get("/api/orders?limit=2")).json()
     assert len(all_orders) == 3 and [o["id"] for o in two] == [o["id"] for o in all_orders[:2]]

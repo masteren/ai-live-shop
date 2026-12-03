@@ -13,12 +13,13 @@ import os
 import httpx
 import websockets
 from websockets.exceptions import InvalidStatus
+from websockets.typing import Origin
 
 BASE = os.environ.get("E2E_BASE", "http://127.0.0.1:8000").rstrip("/")
 WS = BASE.replace("http", "ws", 1) + "/ws/live"
 ADMIN = {"X-Admin-Token": "test-token"}
 PW = "pass1234"
-results = []
+results: list[tuple[str, bool, str]] = []
 
 
 def check(name, cond, detail=""):
@@ -66,7 +67,7 @@ async def main():
         check("注册(发行会话Cookie)", r.status_code == 200 and "lc_session" in web.cookies
               and len(r.json().get("csrf_token", "")) >= 16)
         check("Cookie属性 HttpOnly+SameSite=Lax", "httponly" in set_cookie and "samesite=lax" in set_cookie)
-        check("响应体不含会话令牌(JS拿不到)", web.cookies.get("lc_session", "") not in r.text)
+        check("响应体不含会话令牌(JS拿不到)", (web.cookies.get("lc_session") or "") not in r.text)
 
         r = await c.post("/api/auth/register", json={"username": "taro", "password": "xxxxxx"})
         check("重名注册拒绝(409)", r.status_code == 409)
@@ -130,8 +131,8 @@ async def main():
             "name": "テスト商品", "price": 1000, "stock": 5, "emoji": "🧸"})
         check("管理端上架商品", r.status_code == 200)
         nid = r.json()["id"]
-        check("管理端改库存", (await c.patch(f"/api/admin/products/{nid}", headers=ADMIN,
-                                        json={"stock": 8})).json()["stock"] == 8)
+        r = await c.patch(f"/api/admin/products/{nid}", headers=ADMIN, json={"stock": 8})
+        check("管理端改库存", r.json()["stock"] == 8)
         r = await c.patch(f"/api/admin/products/{nid}", headers=ADMIN, json={"emoji": "<img src=x onerror=alert(1)>"})
         check("emoji超长拒绝(422)", r.status_code == 422)
         check("管理端下架(软删除)", (await c.delete(f"/api/admin/products/{nid}", headers=ADMIN)).status_code == 200)
@@ -159,8 +160,10 @@ async def main():
         # ---- 登录暴力破解防护 ----
         await (await stack.enter_async_context(httpx.AsyncClient(base_url=BASE))).post(
             "/api/auth/register", json={"username": "brute_target", "password": PW})
-        fails = [(await c.post("/api/auth/login", json={"username": "brute_target", "password": f"bad{i}xx"})).status_code
-                 for i in range(5)]
+        fails = [
+            (await c.post("/api/auth/login", json={"username": "brute_target", "password": f"bad{i}xx"})).status_code
+            for i in range(5)
+        ]
         r = await c.post("/api/auth/login", json={"username": "brute_target", "password": PW})
         check("连续失败后锁定(429,正确密码也拒绝)", fails == [401] * 5 and r.status_code == 429, f"{fails}→{r.status_code}")
 
@@ -174,7 +177,7 @@ async def main():
 
         # ---- WebSocket ----
         try:
-            async with websockets.connect(WS, origin="http://evil.example.com"):
+            async with websockets.connect(WS, origin=Origin("http://evil.example.com")):
                 evil_ok = True
         except InvalidStatus:
             evil_ok = False
@@ -183,7 +186,9 @@ async def main():
         async with websockets.connect(WS, additional_headers=cookie_hdr) as wa, \
                    websockets.connect(WS) as wb, \
                    websockets.connect(WS, additional_headers=B) as wc:
-            await drain(wa); await drain(wb); await drain(wc)
+            await drain(wa)
+            await drain(wb)
+            await drain(wc)
             await wb.send(json.dumps({"type": "comment", "text": "hello"}))
             msgs = await drain(wb, 1.0)
             check("未登录发言被拒", any(m["type"] == "error" for m in msgs))
@@ -223,7 +228,8 @@ async def main():
 
             # 游客:不注册就能发弹幕,人少时闲聊也会得到回复
             g = (await c.post("/api/auth/guest/token")).json()
-            async with websockets.connect(WS, additional_headers={"Authorization": f"Bearer {g['access_token']}"}) as wg:
+            guest_hdr = {"Authorization": f"Bearer {g['access_token']}"}
+            async with websockets.connect(WS, additional_headers=guest_hdr) as wg:
                 await drain(wg)
                 await wg.send(json.dumps({"type": "comment", "text": "わーい"}))
                 m = await wait_for(wg, lambda m: m["type"] == "comment" and m["nickname"] == g["username"], 5)

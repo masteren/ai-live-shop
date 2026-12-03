@@ -22,11 +22,11 @@ import asyncio
 import hashlib
 import secrets
 from datetime import timedelta
-from typing import Optional, Tuple
+from typing import Optional, Tuple, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select, update
+from sqlalchemy import CursorResult, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -186,8 +186,7 @@ async def _authenticate(body: AuthIn, request: Request, db: AsyncSession) -> Use
     user = row.scalar_one_or_none()
     # ハッシュ計算は CPU を数十ms 使う。イベントループ上で直接実行すると、その間ほかの全リクエストと
     # WebSocket の配信が止まるので、別スレッドで実行する
-    ok = bool(user) and await asyncio.to_thread(verify_password, body.password, user.password_hash)
-    if not ok:
+    if user is None or not await asyncio.to_thread(verify_password, body.password, user.password_hash):
         login_limiter.hit(key)
         raise HTTPException(401, "ユーザー名またはパスワードが正しくありません")
     login_limiter.reset(key)
@@ -296,12 +295,13 @@ async def me(request: Request, response: Response,
     user, sess = ctx
     username, csrf, sess_id = user.username, sess.csrf_token, sess.id
     now, ttl = now_utc(), timedelta(hours=settings.session_ttl_hours)
-    extended = await db.execute(
+    # UPDATE の結果は実際には CursorResult(rowcount を持つ)。型ヒント上は Result なので cast で伝える
+    extended = cast(CursorResult, await db.execute(
         update(AuthSession)
         .where(AuthSession.id == sess_id, AuthSession.expires_at < now + ttl / 2)   # 判定は SQL 側で(SQLite の時刻は時差情報を持たない)
         .values(expires_at=now + ttl)
         .execution_options(synchronize_session=False)
-    )
+    ))
     if extended.rowcount:
         await db.commit()
         raw, via = extract_token(request.headers, request.cookies)

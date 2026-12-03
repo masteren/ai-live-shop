@@ -15,7 +15,8 @@ def test_window_expiry_allows_again(monkeypatch):
     t = [100.0]
     monkeypatch.setattr(ratelimit.time, "monotonic", lambda: t[0])
     lim = SlidingWindowLimiter(limit=2, window=10)
-    lim.hit("u"); lim.hit("u")
+    lim.hit("u")
+    lim.hit("u")
     assert not lim.hit("u")
     t[0] += 10.0                      # ウィンドウ経過
     assert lim.hit("u")

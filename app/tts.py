@@ -20,7 +20,7 @@ import hashlib
 import logging
 import os
 import re
-from typing import Optional, Protocol
+from typing import Any, Optional, Protocol
 
 import httpx
 
@@ -75,7 +75,7 @@ class VoicevoxTTS:
     name = "voicevox"
 
     # 感情 → 話す速さ・高さの微調整(声は1つにそろえて落ち着いた印象に。speaker=None は .env の設定を使う)
-    EMOTION_VOICE = {
+    EMOTION_VOICE: dict[str, dict[str, Any]] = {
         "normal":   {"speaker": None, "speed": 1.0,  "pitch": 0.0},
         "happy":    {"speaker": None, "speed": 1.04, "pitch": 0.01},
         "excited":  {"speaker": None, "speed": 1.08, "pitch": 0.02},

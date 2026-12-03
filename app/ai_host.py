@@ -99,7 +99,7 @@ def parse_llm_reply(raw: str, product_ids: "set[int]") -> "Optional[tuple[str, O
         reply = reply[:hard_limit].rstrip() + "…"
     pid = j.get("product_id")
     product_id = pid if isinstance(pid, int) and not isinstance(pid, bool) and pid in product_ids else None
-    emotion = j.get("emotion") if j.get("emotion") in EMOTIONS else "normal"
+    emotion = j["emotion"] if j.get("emotion") in EMOTIONS else "normal"
     return reply, product_id, emotion
 
 

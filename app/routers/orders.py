@@ -12,8 +12,10 @@ MySQL では with_for_update() が行ロックもかけ、同時のリクエス�
 決済は模擬:画面の支払い画面で確定すると、このエンドポイントが呼ばれて支払い成功として扱う。
 注文が成功したら購入を全員に知らせ、AI ホストのお礼をキューに入れる。
 """
+from typing import cast
+
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, delete, update
+from sqlalchemy import CursorResult, select, delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ai_host import host
@@ -54,12 +56,13 @@ async def checkout(body: CheckoutIn, user: User = Depends(get_current_user), db:
     # ① まずカートを「確保」する:読み取った行を id + 数量 で1行ずつ削除し、本当に削除できたかを確認する。
     #    同じ人の注文が同時に届いたとき(ダブルクリック、通信の再送)、後から来た方はここで削除できない → 全体をロールバック。
     #    同じカートから注文が2つできることはない(在庫と同じく、前に読んだ値を信用せず、DB に1文で判定させる)
+    # DELETE / UPDATE の結果は実際には CursorResult(rowcount を持つ)。型ヒント上は Result なので cast で伝える
     for c in cart:
-        res = await db.execute(
+        res = cast(CursorResult, await db.execute(
             delete(CartItem)
             .where(CartItem.id == c.id, CartItem.user_id == user.id, CartItem.quantity == c.quantity)
             .execution_options(synchronize_session=False)
-        )
+        ))
         if res.rowcount != 1:
             await db.rollback()
             raise HTTPException(409, "カートの内容が変更されました。もう一度お試しください")
@@ -67,12 +70,12 @@ async def checkout(body: CheckoutIn, user: User = Depends(get_current_user), db:
     # ② 1件ずつ在庫を減らす:Python で計算した値を書き戻すことはしない(同時に来ると更新が失われる=lost update)
     for c in cart:
         p = products[c.product_id]
-        res = await db.execute(
+        res = cast(CursorResult, await db.execute(
             update(Product)
             .where(Product.id == p.id, Product.is_active == True, Product.stock >= c.quantity)  # noqa: E712
             .values(stock=Product.stock - c.quantity)
             .execution_options(synchronize_session=False)
-        )
+        ))
         if res.rowcount != 1:
             name = p.name           # rollback すると ORM オブジェクトが失効するので、先に取り出してからロールバック
             await db.rollback()

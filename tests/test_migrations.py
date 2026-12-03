@@ -37,7 +37,8 @@ async def test_image_url_data_migration_fills_seed_products(tmp_path):
     async with eng.begin() as conn:
         for name in ("ステンレス保温マグ 480ml", "手動で追加した商品"):
             await conn.execute(text(
-                "INSERT INTO products (name, description, emoji, price, original_price, stock, tag, is_active, created_at)"
+                "INSERT INTO products"
+                " (name, description, emoji, price, original_price, stock, tag, is_active, created_at)"
                 " VALUES (:n, '', '🛍️', 100, 0, 1, '', 1, CURRENT_TIMESTAMP)"), {"n": name})
     await asyncio.to_thread(command.upgrade, cfg, "head")
     async with eng.connect() as conn:
@@ -57,7 +58,9 @@ async def test_cart_unique_migration_merges_existing_duplicates(tmp_path):
     eng = create_async_engine(url)
     async with eng.begin() as conn:
         for qty in (1, 2, 3):
-            await conn.execute(text("INSERT INTO cart_items (user_id, product_id, quantity) VALUES (1, 2, :q)"), {"q": qty})
+            await conn.execute(
+                text("INSERT INTO cart_items (user_id, product_id, quantity) VALUES (1, 2, :q)"), {"q": qty}
+            )
         await conn.execute(text("INSERT INTO cart_items (user_id, product_id, quantity) VALUES (1, 3, 1)"))
     await asyncio.to_thread(command.upgrade, cfg, "head")
     async with eng.connect() as conn:
@@ -79,7 +82,8 @@ async def test_sample_products_migration_adds_to_existing_db_only(tmp_path):
     async with eng.begin() as conn:
         for name in ("ワイヤレスイヤホン Pro", "アロマディフューザー"):
             await conn.execute(text(
-                "INSERT INTO products (name, description, emoji, image_url, price, original_price, stock, tag, is_active, created_at)"
+                "INSERT INTO products"
+                " (name, description, emoji, image_url, price, original_price, stock, tag, is_active, created_at)"
                 " VALUES (:n, '', '🛍️', '', 100, 0, 1, '', 1, CURRENT_TIMESTAMP)"), {"n": name})
     await asyncio.to_thread(command.upgrade, cfg, "head")
     async with eng.connect() as conn:

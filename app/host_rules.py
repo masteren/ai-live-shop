@@ -8,7 +8,7 @@ LLM がある場合も、API 障害時の縮退先としてこの応答を使う
 """
 import random
 import re
-from typing import Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Iterable, List, Optional, Sequence, Tuple
 
 # ---- 店舗情報(プロンプトとルール応答で共通) ----
 SHIPPING = "全国送料無料で、ご注文から3〜5日ほどでお届けしています"
@@ -142,7 +142,7 @@ def product_keywords(name: str) -> List[str]:
     return sorted((k for k in kws if len(k) >= 2), key=len, reverse=True)
 
 
-def find_product(text: str, products: Sequence) -> Optional[object]:
+def find_product(text: str, products: Sequence) -> Optional[Any]:
     """コメント中で言及されている商品。
     ① 商品名(略称を含む)で最も長く一致したもの
     ② なければ、説明文と共通する語(例:「敏感肌」「食洗機」)がある商品"""

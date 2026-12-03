@@ -6,12 +6,14 @@ CI では同じ単体テストを SQLite と MySQL 8.4 の両方で実行し、D
     alembic revision --autogenerate -m "変更内容"
     alembic upgrade head
 """
+from typing import Any
+
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
 from .config import settings
 
-_engine_kwargs = {"echo": False, "pool_pre_ping": True}
+_engine_kwargs: dict[str, Any] = {"echo": False, "pool_pre_ping": True}
 if settings.database_url.startswith("mysql"):
     # MySQL はアイドル接続を wait_timeout(既定8時間)で切断する → それより前に接続を作り直す
     _engine_kwargs["pool_recycle"] = 3600
