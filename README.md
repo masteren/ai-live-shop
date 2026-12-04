@@ -64,3 +64,11 @@ http://127.0.0.1:8000 (管理画面は `/admin`)。LLM のキーがなくても�
 ## 素材
 - 3D モデル:[DeepSeek蓝色大肥鱼](https://www.aplaybox.com/details/model/PIuLwHuG6mKr)(作者 [喜欢看雨OvO](https://space.bilibili.com/135840826))。作者の許可を得て、非商用に限り使用している(`app/static/models/custom/README.md`)。再配布は許可されていないため、リポジトリには含めていない。ない場合は pixiv の [VRM サンプルモデル](https://vrm.dev/licenses/1.0/)で表示する
 - 音声:[VOICEVOX](https://voicevox.hiroshiba.jp/)(ずんだもん)
+
+## ライセンス
+
+[MIT License](LICENSE) の対象はソースコードのみ。次のものは MIT の対象外で、上記「素材」の各作者の規約に従う（3D モデルは非商用・再配布不可）。
+
+- 3D モデルから書き出した「花奈」の画像：`app/static/host/`、`ios/AILiveCommerce/Resources/hana_*.png`、`ios/design/`、`ios/AILiveCommerce/Assets.xcassets/AppIcon.appiconset/`
+- 花奈が写っているスクリーンショット：`docs/images/`
+- 音声（VOICEVOX）
