@@ -32,6 +32,7 @@ Design documents (Japanese): [requirements](design/requirements.md) / [ER diagra
 
 ## Getting started
 ```bash
+python3.12 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 docker compose up -d db
@@ -42,4 +43,4 @@ Tests: `pip install -r requirements-dev.txt && pytest`
 ## Assets and license
 - 3D model: [DeepSeek蓝色大肥鱼](https://www.aplaybox.com/details/model/PIuLwHuG6mKr) (by [喜欢看雨OvO](https://space.bilibili.com/135840826)); non-commercial and not redistributable, so it is not in this repository
 - Voice: [VOICEVOX](https://voicevox.hiroshiba.jp/) (Zundamon)
-- Code is [MIT](../LICENSE). Images of Hana exported from the 3D model (`app/static/host/`, `ios/AILiveCommerce/Resources/hana_*.png`, `ios/design/`, AppIcon) and `docs/images/` are not covered
+- Code is [MIT](../LICENSE). Images of Hana exported from the 3D model (`app/static/host/`, `ios/AILiveCommerce/Resources/hana_*.png`, `ios/design/`, AppIcon) `docs/images/` and the VOICEVOX voice are not covered (their authors' / VOICEVOX's terms apply)

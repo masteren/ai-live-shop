@@ -32,6 +32,7 @@ AI ホスト「花奈」がライブ配信のコメントに音声で答え、�
 
 ## 起動
 ```bash
+python3.12 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 docker compose up -d db
@@ -42,4 +43,4 @@ uvicorn app.main:app --reload
 ## 素材・ライセンス
 - 3D モデル:[DeepSeek蓝色大肥鱼](https://www.aplaybox.com/details/model/PIuLwHuG6mKr)(作者 [喜欢看雨OvO](https://space.bilibili.com/135840826))。非商用・再配布不可のため、リポジトリには含めていない
 - 音声:[VOICEVOX](https://voicevox.hiroshiba.jp/)(ずんだもん)
-- コードは [MIT](LICENSE)。3D モデルから書き出した花奈の画像(`app/static/host/`、`ios/AILiveCommerce/Resources/hana_*.png`、`ios/design/`、AppIcon)と `docs/images/` は対象外
+- コードは [MIT](LICENSE)。3D モデルから書き出した花奈の画像(`app/static/host/`、`ios/AILiveCommerce/Resources/hana_*.png`、`ios/design/`、AppIcon)と `docs/images/`、VOICEVOX の音声は対象外(各作者・VOICEVOX の規約に従う)
