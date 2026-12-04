@@ -32,6 +32,7 @@ AI 主播「花奈」用语音回答直播弹幕，观众可以直接下单购�
 
 ## 启动
 ```bash
+python3.12 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 docker compose up -d db
@@ -42,4 +43,4 @@ uvicorn app.main:app --reload
 ## 素材与许可证
 - 3D 模型：[DeepSeek蓝色大肥鱼](https://www.aplaybox.com/details/model/PIuLwHuG6mKr)（作者 [喜欢看雨OvO](https://space.bilibili.com/135840826)），仅限非商用、禁止再分发，仓库中不包含
 - 语音：[VOICEVOX](https://voicevox.hiroshiba.jp/)（ずんだもん）
-- 代码为 [MIT](../LICENSE)。从 3D 模型导出的花奈图片（`app/static/host/`、`ios/AILiveCommerce/Resources/hana_*.png`、`ios/design/`、AppIcon）和 `docs/images/` 不在范围内
+- 代码为 [MIT](../LICENSE)。从 3D 模型导出的花奈图片（`app/static/host/`、`ios/AILiveCommerce/Resources/hana_*.png`、`ios/design/`、AppIcon）、`docs/images/` 以及 VOICEVOX 语音不在范围内（遵循各作者及 VOICEVOX 的规定）
