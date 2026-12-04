@@ -1,6 +1,6 @@
 # AIライブショップ(AI 直播商店)
 
-[日本語](../README.md) | 中文
+[日本語](../README.md) | [English](README.en.md) | **中文**
 
 AI 主播「花奈」在直播中用语音和表情回答评论，观众可以直接下单购买。面向日本市场的直播带货 Web 应用 + iOS 应用。
 
@@ -51,3 +51,11 @@ http://127.0.0.1:8000 （管理后台 `/admin`）。没有 LLM 的密钥也能�
 ## 素材
 - 3D 模型：[DeepSeek蓝色大肥鱼](https://www.aplaybox.com/details/model/PIuLwHuG6mKr)（作者 [喜欢看雨OvO](https://space.bilibili.com/135840826)）。因禁止二次配布，仓库中不包含模型文件；没有时使用 pixiv 的 [VRM 示例模型](https://vrm.dev/licenses/1.0/)
 - 语音：[VOICEVOX](https://voicevox.hiroshiba.jp/)（ずんだもん）
+
+## 许可证
+
+[MIT License](../LICENSE) 只适用于源代码。以下内容不在 MIT 范围内，遵循上面「素材」中各作者的规定（3D 模型仅限非商用，禁止再分发）：
+
+- 从 3D 模型导出的「花奈」图片：`app/static/host/`、`ios/AILiveCommerce/Resources/hana_*.png`、`ios/design/`、`ios/AILiveCommerce/Assets.xcassets/AppIcon.appiconset/`
+- 出现花奈的截图：`docs/images/`
+- 语音（VOICEVOX）
