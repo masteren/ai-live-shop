@@ -67,4 +67,8 @@ http://127.0.0.1:8000 (管理画面は `/admin`)。LLM のキーがなくても�
 
 ## ライセンス
 
-コードは [MIT License](LICENSE)。3D モデル・音声などの素材は上記「素材」の各作者の規約に従う（MIT の対象外）。
+[MIT License](LICENSE) の対象はソースコードのみ。次のものは MIT の対象外で、上記「素材」の各作者の規約に従う（3D モデルは非商用・再配布不可）。
+
+- 3D モデルから書き出した「花奈」の画像：`app/static/host/`、`ios/AILiveCommerce/Resources/hana_*.png`、`ios/design/`、`ios/AILiveCommerce/Assets.xcassets/AppIcon.appiconset/`
+- 花奈が写っているスクリーンショット：`docs/images/`
+- 音声（VOICEVOX）
