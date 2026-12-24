@@ -17,7 +17,7 @@
     <a href="#guide" class="opt">お買い物ガイド</a>
     <span class="live"><i></i>LIVE</span>
     <span class="viewers">視聴者 <b id="viewers">0</b></span>
-    <button id="soundBtn" title="音声のオン・オフ">音声 オフ</button>
+    <button id="soundBtn" title="音声のオン・オフ" aria-label="音声" aria-pressed="false">音声 オフ</button>
     <button id="userBtn">ログイン</button>
     <button class="bag" id="bagBtn" aria-label="カート">
       <svg viewBox="0 0 15 17" fill="none" stroke="currentColor" stroke-width="1.1"><path d="M2 5.5h11l.8 10H1.2L2 5.5Z"/><path d="M5 5.5V4a2.5 2.5 0 0 1 5 0v1.5"/></svg>
@@ -26,41 +26,37 @@
   </nav>
 </header>
 
-<div class="ribbon" id="top"><span id="ribbonText">全国どこでも送料無料でお届けします。</span> <a href="#products">商品を見る ›</a></div>
+<div class="ribbon" id="top"><span id="ribbonText">全国送料無料・ご注文から3〜5日でお届け</span></div>
 
 <main class="w">
-  <section class="hero">
-    <h1>ライブ</h1>
-    <div class="hero-side">
-      <p>気になることは、<br>その場で花奈に聞いてみよう。</p>
+  <section class="sec" id="live">
+    <div class="livehead">
+      <h1>花奈のライブ販売</h1>
       <div class="links">
-        <a id="heroAsk">花奈に質問する</a>
+        <button class="linkbtn" id="heroAsk">花奈に質問する</button>
         <a href="#products">本日の商品を見る</a>
       </div>
     </div>
-  </section>
-
-  <nav class="strip" id="productStrip" aria-label="本日の商品"></nav>
-
-  <section class="sec" id="live">
-    <h2><b>ただいま配信中。</b>コメントに、花奈がすぐお答えします。</h2>
     <div class="livegrid">
       <div class="card">
         <div class="stage">
           <canvas id="vrmCanvas"></canvas>
           <div class="vrmload" id="vrmLoad" aria-hidden="true"><i id="vrmLoadBar"></i></div>
-      <div class="avatarbox" id="avatarBox">
-        <!-- 3D モデル(約 14MB)を読み込むまでの間と、WebGL が使えないときに見せる立ち絵(同じモデルから書き出した画像) -->
-        <img id="hostStill" class="presenter" src="/static/host/hana_normal.png" width="664" height="900" alt="AIアシスタント 花奈">
-      </div>
+          <!-- ナビの LIVE・#viewers と同じ内容なので、読み上げの対象からは外す -->
+          <div class="onair" aria-hidden="true"><span class="onair-live"><i></i>LIVE</span><span class="onair-viewers" id="stageViewers"></span></div>
+          <button class="stagesound" id="stageSound" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.500v5h3l4 3.500v-12l-4 3.500z"/><path d="M13 7.500a3.500 3.500 0 0 1 0 5M15.300 5a7 7 0 0 1 0 10"/></svg>音声を聞く</button>
+          <div class="avatarbox" id="avatarBox">
+            <!-- 3D モデル(約 14MB)を読み込むまでの間と、WebGL が使えないときに見せる立ち絵(同じモデルから書き出した画像) -->
+            <img id="hostStill" class="presenter" src="/static/host/hana_normal.png" width="664" height="900" alt="AIアシスタント 花奈">
+          </div>
           <div class="lower-third">
             <div class="lt-name"><b>花奈</b><small>AIアシスタント</small></div>
-            <div class="lt-text" id="bubbleText">ご視聴ありがとうございます。ご質問はコメントでお気軽にどうぞ。</div>
+            <div class="lt-text" id="bubbleText">花奈です。価格・在庫・送料のご質問は、コメント欄からどうぞ。</div>
           </div>
         </div>
-        <div class="featured" id="productCard" style="display:none">
+        <div class="featured" id="productCard" hidden>
           <div class="pimg" id="pImg"></div>
-          <div style="min-width:0">
+          <div class="pinfo">
             <span class="ptag" id="pTag"></span>
             <div class="pname" id="pName"></div>
             <div class="pdesc" id="pDesc"></div>
@@ -70,111 +66,96 @@
           <button class="buybtn" id="buyBtn">カートに入れる</button>
         </div>
         <div class="listlink">
-          <a id="drawerBtn">カートを見る</a>
-          <span id="cartInfo" style="color:var(--sub)"></span>
+          <button class="linkbtn" id="drawerBtn">カートを見る</button>
+          <span id="cartInfo"></span>
         </div>
       </div>
 
       <div class="card comments-card">
         <div class="c-head">コメント <small id="connState">接続中…</small><button class="chatclose" id="chatClose">完了</button></div>
-        <div class="c-list" id="comments"></div>
+        <div class="c-list" id="comments" role="log" aria-label="コメント一覧"></div>
+        <div class="c-suggest" id="suggest" role="group" aria-label="質問の候補">
+          <button>送料はいくらですか?</button>
+          <button>返品できますか?</button>
+          <button>おすすめはどれですか?</button>
+        </div>
         <div class="c-input">
-          <input id="input" maxlength="200" placeholder="質問・コメントを入力" enterkeyhint="send" autocomplete="off">
+          <input id="input" maxlength="200" placeholder="質問・コメントを入力" aria-label="質問・コメント" enterkeyhint="send" autocomplete="off">
           <button class="sendbtn" id="sendBtn">送信</button>
         </div>
       </div>
     </div>
+    <nav class="strip" id="productStrip" aria-label="紹介する商品を選ぶ"></nav>
   </section>
 
   <section class="sec" id="products">
-    <h2><b>本日の商品。</b>ライブ限定の価格でどうぞ。</h2>
-    <div class="shelf" id="shelf"></div>
-    <div class="paddles">
-      <button id="shelfPrev" aria-label="前へ" disabled><svg viewBox="0 0 9 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 1 1.5 7l6 6"/></svg></button>
-      <button id="shelfNext" aria-label="次へ"><svg viewBox="0 0 9 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l6 6-6 6"/></svg></button>
-    </div>
+    <h2>本日の商品<small id="productsCount"></small></h2>
+    <div class="plist" id="shelf"></div>
   </section>
 
   <section class="sec" id="guide">
-    <h2><b>お買い物ガイド。</b>はじめてでも安心です。</h2>
-    <div class="guide">
-      <div class="gcard">
-        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11h20v17H3zM23 16h7l6 6v6H23z"/><circle cx="11" cy="29.5" r="3" fill="#fff"/><circle cx="29" cy="29.5" r="3" fill="#fff"/></svg>
-        <h3>送料無料でお届け</h3>
-        <p>全国どこでも送料無料。ご注文から3〜5日ほどでお届けします。</p>
-      </div>
-      <div class="gcard">
-        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M6 14 20 7l14 7v14l-14 7-14-7z"/><path d="M6 14l14 7 14-7M20 21v14"/><path d="M13 10.500 27 17.500"/></svg>
-        <h3>7日以内は返品OK</h3>
-        <p>未開封であれば、到着から7日以内の返品を承ります。</p>
-      </div>
-      <div class="gcard">
-        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="9" width="32" height="22" rx="4"/><path d="M4 16h32M10 25h8"/></svg>
-        <h3>お支払い方法を選べる</h3>
-        <p>クレジットカード、コンビニ払い、PayPay からお選びいただけます。</p>
-      </div>
-    </div>
+    <h2>お買い物ガイド</h2>
+    <dl class="guide">
+      <div><dt>送料</dt><dd>全国どこでも無料です。</dd></div>
+      <div><dt>お届け</dt><dd>ご注文から3〜5日ほどでお届けします。</dd></div>
+      <div><dt>返品</dt><dd>未開封に限り、到着から7日以内は返品できます。</dd></div>
+      <div><dt>お支払い</dt><dd>クレジットカード、コンビニ払い、PayPay</dd></div>
+      <div><dt>コメント・購入</dt><dd>ログインするか、ゲスト(登録不要)で参加してください。コメントは1件200文字までです。</dd></div>
+      <div><dt>花奈の回答</dt><dd>花奈は AI です。回答に出る価格・割引率・在庫数は、商品データと照合しています。</dd></div>
+    </dl>
   </section>
 </main>
 
-<footer>
-  <div class="inner">
-    <div class="notes">
-      <p>※ 本サイトは就職作品(ポートフォリオ)のデモです。実際の販売・決済・配送は行いません。表示の商品・価格は架空のものです。</p>
-      <p>※ 花奈は AI アシスタントです。回答は商品データをもとに生成しています。回答生成: <span id="llmCredit">—</span></p>
-      <p>※ 音声合成: <span id="ttsCredit">VOICEVOX</span></p>
-      <p>※ 3D モデル: 「DeepSeek蓝色大肥鱼」(作者 <a href="https://space.bilibili.com/135840826" target="_blank" rel="noopener">喜欢看雨OvO</a> / <a href="https://www.aplaybox.com/details/model/PIuLwHuG6mKr" target="_blank" rel="noopener">模之屋</a>)</p>
-    </div>
-    <div class="crumbs"><b>HANA</b><i>›</i><span>ライブ</span></div>
-    <div class="dir">
-      <div><h4>商品</h4><div id="footProducts"></div><a href="#products">すべての商品を見る</a></div>
-      <div><h4>アカウント</h4><a id="footLogin">ログイン / 新規登録</a><a id="footCart">カートを見る</a></div>
-      <div><h4>お買い物ガイド</h4><a href="#guide">送料・お届け</a><a href="#guide">返品について</a><a href="#guide">お支払い方法</a></div>
-      <div><h4>このサイトについて</h4><a href="/docs">API ドキュメント</a><a href="/admin">管理画面</a></div>
-    </div>
-    <div class="legal">
-      <span>Copyright © 2026 AIライブショップ(ポートフォリオ作品)</span>
-      <span class="lk"><a href="#live">ライブ</a><a href="#products">商品</a><a href="#guide">お買い物ガイド</a></span>
-      <span>日本</span>
-    </div>
+<footer class="w">
+  <div class="notes">
+    <p>※ 本サイトは就職作品(ポートフォリオ)のデモです。実際の販売・決済・配送は行いません。表示の商品・価格は架空のものです。</p>
+    <p>※ 花奈は AI アシスタントです。回答は商品データをもとに生成しています。回答生成: <span id="llmCredit">—</span></p>
+    <p>※ 音声合成: <span id="ttsCredit">VOICEVOX</span></p>
+    <p>※ 3D モデル: 「DeepSeek蓝色大肥鱼」(作者 <a href="https://space.bilibili.com/135840826" target="_blank" rel="noopener">喜欢看雨OvO</a> / <a href="https://www.aplaybox.com/details/model/PIuLwHuG6mKr" target="_blank" rel="noopener">模之屋</a>)</p>
   </div>
+  <p class="foot-end">
+    <span>Copyright © 2026 AIライブショップ(ポートフォリオ作品)</span>
+    <a href="/docs">API ドキュメント</a>
+    <a href="/admin">管理画面</a>
+  </p>
 </footer>
 
 <button class="askbubble" id="askBubble" aria-label="花奈に質問する" title="花奈に質問する"></button>
 
-<!-- カート -->
 <div class="mask" id="drawerMask">
-  <div class="modal">
-    <h3>カート <span id="cartCount" style="font-weight:400;color:var(--sub)"></span></h3>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
+    <h3 id="drawerTitle">カート <span id="cartCount"></span></h3>
     <div id="cartList"></div>
     <button class="primarybtn" id="toPayBtn">レジに進む(<span id="cartTotal">¥0</span>)</button>
-    <div class="switchline"><a id="drawerClose">閉じる</a></div>
+    <div class="switchline"><button class="linkbtn" id="drawerClose">閉じる</button></div>
   </div>
 </div>
 
-<!-- ログイン / 新規登録 -->
 <div class="mask" id="authMask">
-  <div class="modal" style="max-width:380px">
-    <h3 id="authTitle" style="text-align:center">ログイン</h3>
-    <div class="note" style="text-align:center">登録しなくても、ゲストとしてすぐに参加できます</div>
+  <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="authTitle" tabindex="-1">
+    <h3 id="authTitle">ログイン</h3>
+    <div class="note">登録しない場合は「ゲスト1234」のような名前が付きます。コメントも購入もできます。</div>
     <button class="guestbtn" id="guestBtn">ゲストで参加(登録不要)</button>
     <div class="ordiv"><span>またはアカウントで</span></div>
-    <input class="field" id="authUser" maxlength="20" placeholder="ユーザー名(2〜20文字)">
-    <input class="field" id="authPass" type="password" maxlength="64" placeholder="パスワード(6文字以上)">
+    <input class="field" id="authUser" maxlength="20" placeholder="ユーザー名(2〜20文字)" aria-label="ユーザー名(2〜20文字)" autocomplete="username">
+    <input class="field" id="authPass" type="password" maxlength="64" placeholder="パスワード(6文字以上)" aria-label="パスワード(6文字以上)" autocomplete="current-password">
     <div class="errline" id="authErr"></div>
     <button class="primarybtn" id="authSubmit">ログイン</button>
-    <div class="switchline">アカウントをお持ちでない方は <a id="authToggle">新規登録</a> · <a id="authClose">閉じる</a></div>
+    <div class="switchline"><span id="authLead">はじめての方は</span> <button class="linkbtn" id="authToggle">新規登録</button> · <button class="linkbtn" id="authClose">閉じる</button></div>
   </div>
 </div>
 
-<!-- 決済(モック) -->
+<!-- 決済(モック)。中身は live.js の renderPayStep1 / doPay が入れる -->
 <div class="mask" id="payMask">
-  <div class="modal" style="max-width:380px" id="payBody"></div>
+  <div class="modal sm" id="payBody" role="dialog" aria-modal="true" aria-labelledby="payTitle" tabindex="-1"></div>
 </div>
+
+<!-- トーストの入れ物。読み上げの対象になるよう、最初から置いておく -->
+<div id="toastBox" role="status"></div>
 
 <script src="/static/js/live.js"></script>
 
-<!-- ===== 3D アバター(three-vrm)。モジュールの読み込み先(importmap)はここに書く必要がある ===== -->
+<!-- importmap は外部ファイルにできないので、ここに書く。CSP はこの中身のハッシュで許可している(app/security.py) -->
 <script type="importmap">
 {
   "imports": {
