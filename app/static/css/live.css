@@ -301,6 +301,7 @@ footer.w{ font-size:12px; line-height:1.5; color:var(--sub); padding-bottom:28px
   .strip{ margin-top:22px; } .strip button{ flex-basis:146px; } .strip .simg{ width:120px; height:84px; } .strip .sname{ font-size:13px; }
   .sec{ padding-bottom:52px; } .sec h2, .livehead h1{ font-size:21px; } .sec h2{ margin-bottom:18px; }
   .stage{ aspect-ratio:1/1; }
+  .stagesound{ width:44px; padding:0; justify-content:center; font-size:0; gap:0; }   /* 髪や顔に重ならないようアイコンだけにする(名前は読み上げ用に残る) */
   .onair{ top:10px; left:10px; }
   /* 字幕は顔に重ならないよう小さく・下に */
   .lower-third{ left:10px; right:10px; bottom:10px; }
