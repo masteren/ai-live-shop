@@ -1,4 +1,4 @@
-// 視聴者ページ(index.html)のスクリプト。状態・認証・配信の受信・商品・カート・決済
+// 視聴者ページ(index.html)のスクリプト
 // ================= 状態 =================
 const $ = (id) => document.getElementById(id);
 // 認証は HttpOnly Cookie(JS からは読めない)。JS が持つのは表示用のユーザー名と CSRF トークンだけ
@@ -10,47 +10,97 @@ const audioQueue = []; let playing = false;
 let authMode = 'login';
 let pendingAfterAuth = null;
 
+const LOW_STOCK = 15;   // 在庫がこれ以下なら色を変える(サーバ側の host_rules.LOW_STOCK と同じ値)
 const yen = (n) => '¥' + Number(n).toLocaleString('ja-JP');
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(msg){
   document.querySelectorAll('.toast').forEach(t=>t.remove());
   const t = document.createElement('div'); t.className='toast'; t.textContent = msg;
-  document.body.appendChild(t); setTimeout(()=>t.remove(), 2600);
+  $('toastBox').appendChild(t); setTimeout(()=>t.remove(), 2600);
 }
-// Cookie は同一オリジンの fetch で自動送信される。更新系リクエストには CSRF トークンを付ける
+// 更新系のリクエストには CSRF トークンを付ける(Cookie は同一オリジンの fetch に自動で付く)
 function authHeaders(){ return { 'Content-Type':'application/json', 'X-CSRF-Token': csrf }; }
-function setSession(user, csrfToken){ username = user || ''; csrf = csrfToken || ''; renderWho(); }
+function setSession(user, csrfToken){
+  username = user || ''; csrf = csrfToken || '';
+  $('userBtn').textContent = username ? `${username} さん` : 'ログイン';
+}
+
+// ================= モーダルの開閉とフォーカス =================
+// 最後に操作した要素。モーダルを閉じたあとの戻り先に使う
+// (activeElement では分からない:Safari は押したボタンにフォーカスを移さず、送信ボタンや質問の候補も移さないようにしている)
+let lastPressed = null, modalOpener = null;
+['click', 'keydown'].forEach(type=>document.addEventListener(type, (e)=>{
+  if (e.isTrusted) lastPressed = e.target.closest('a,button,input');
+}, true));
+// 開くモーダルは常に1つ。カート → 決済のように続けて開いたときは、最初に開いたボタンを戻り先のままにする
+function openModal(id){
+  const current = document.querySelector('.mask.open');
+  if (current) current.classList.remove('open'); else modalOpener = lastPressed;
+  $(id).classList.add('open');
+  $(id).querySelector('.modal').focus();
+}
+function closeModal(){
+  const current = document.querySelector('.mask.open');
+  if (!current) return;
+  current.classList.remove('open');
+  // スマホで入力欄に戻すと入力中の表示(body.chatting)に切り替わってしまうので、隣の送信ボタンに戻す
+  const back = modalOpener === $('input') && chatMQ.matches ? $('sendBtn') : modalOpener;
+  modalOpener = null;
+  if (back) back.focus({ preventScroll:true });
+}
+// 中身を描き直してフォーカスのあった要素が消えたとき、モーダルの中に戻す
+function refocusModal(){
+  const modal = document.querySelector('.mask.open .modal');
+  if (modal && !modal.contains(document.activeElement)) modal.focus();
+}
+// Tab・Shift+Tab をモーダルの中で一周させる(aria-modal だけでは Tab は外に出てしまう)
+document.addEventListener('keydown', (e)=>{
+  const modal = document.querySelector('.mask.open .modal');
+  if (e.key!=='Tab' || !modal) return;
+  const items = [...modal.querySelectorAll('button:not(:disabled), a[href], input, [tabindex="0"]')];
+  const first = items[0] || modal, last = items[items.length-1] || modal, now = document.activeElement;
+  const outside = now===modal || !modal.contains(now);
+  if (e.shiftKey ? (outside || now===first) : (!modal.contains(now) || now===last || !items.length)){
+    e.preventDefault(); (e.shiftKey ? last : first).focus();
+  }
+});
+document.addEventListener('keydown', (e)=>{ if (e.key==='Escape') closeModal(); });
+['drawerMask', 'payMask', 'authMask'].forEach(id=>{
+  $(id).addEventListener('click', (e)=>{ if (e.target===$(id)) closeModal(); });
+});
 
 // ================= 認証 =================
-function openAuth(after){ $('input').blur(); pendingAfterAuth = after || null; $('authErr').textContent=''; $('authMask').classList.add('open'); }
+function openAuth(after){ $('input').blur(); pendingAfterAuth = after || null; $('authErr').textContent=''; openModal('authMask'); }
 function setAuthMode(m){
   authMode = m;
-  $('authTitle').textContent = m==='login' ? 'ログイン' : '新規登録';
-  $('authSubmit').textContent = m==='login' ? 'ログイン' : '登録して利用を開始';
-  $('authToggle').textContent = m==='login' ? '新規登録' : 'ログイン';
+  const login = m==='login';
+  $('authTitle').textContent = login ? 'ログイン' : '新規登録';
+  $('authSubmit').textContent = login ? 'ログイン' : '登録する';
+  $('authLead').textContent = login ? 'はじめての方は' : '登録済みの方は';
+  $('authToggle').textContent = login ? '新規登録' : 'ログイン';
+  $('authPass').autocomplete = login ? 'current-password' : 'new-password';
 }
 $('authToggle').onclick = () => setAuthMode(authMode==='login' ? 'register' : 'login');
-$('authClose').onclick = () => $('authMask').classList.remove('open');
-$('authSubmit').onclick = async () => {
+$('authClose').onclick = closeModal;
+$('authSubmit').onclick = () => {
   const u = $('authUser').value.trim(), p = $('authPass').value;
   if (!u || !p){ $('authErr').textContent = 'ユーザー名とパスワードを入力してください'; return; }
-  const res = await fetch(`/api/auth/${authMode}`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username:u, password:p}) });
-  await afterAuth(res);
+  postAuth(authMode, { username:u, password:p });
 };
-// 登録せずにゲストとして参加(「ゲスト1234」という名前が付く。コメントも購入もできる)
 $('guestBtn').onclick = async () => {
   $('guestBtn').disabled = true;
-  const res = await fetch('/api/auth/guest', { method:'POST' }).catch(()=>null);
+  await postAuth('guest');
   $('guestBtn').disabled = false;
-  if (!res){ $('authErr').textContent = '通信エラーが発生しました'; return; }
-  await afterAuth(res);
 };
-// ログイン・新規登録・ゲスト参加の共通の後処理
-async function afterAuth(res){
+// ログイン・新規登録・ゲスト参加で共通(path は login / register / guest)
+async function postAuth(path, body){
+  const opts = body ? { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) } : { method:'POST' };
+  const res = await fetch(`/api/auth/${path}`, opts).catch(()=>null);
+  if (!res){ $('authErr').textContent = '通信エラーが発生しました'; return; }
   const data = await res.json().catch(()=>({}));
-  if (!res.ok){ $('authErr').textContent = data.detail?.[0]?.msg || data.detail || 'エラーが発生しました'; return; }
+  if (!res.ok){ $('authErr').textContent = data.detail || 'エラーが発生しました'; return; }
   setSession(data.username, data.csrf_token);
-  $('authMask').classList.remove('open');
+  closeModal();
   reconnect();   // WebSocket は接続時に Cookie で認証するため、ログイン後に張り直す
   refreshCart();
   toast(`ようこそ、${username}さん`);
@@ -69,10 +119,6 @@ $('userBtn').onclick = async () => {
     reconnect();
   }
 };
-function renderWho(){
-  $('userBtn').textContent = username ? `${username} さん` : 'ログイン';
-  $('footLogin').textContent = username ? 'ログアウト' : 'ログイン / 新規登録';
-}
 // ページ読み込み時:Cookie が有効ならログイン状態と CSRF トークンを復元
 async function checkSession(){
   const res = await fetch('/api/auth/me').catch(()=>null);
@@ -80,19 +126,16 @@ async function checkSession(){
   else setSession('', '');
 }
 
-// ================= アシスタント:感情 + 発話 =================
+// ================= 花奈:表情と発話 =================
 let emoTimer=null, talkTimer=null, lastReplyId=null;
 function setEmotion(emo){
-  const box = $('avatarBox');
-  box.classList.remove('happy','excited','troubled','shy');
-  if (emo && emo!=='normal') box.classList.add(emo);
-  window.HANA && window.HANA.setEmotion(emo || 'normal');
-  setStill(emo);
+  showEmotion(emo);
   clearTimeout(emoTimer);
-  emoTimer = setTimeout(()=>{ box.classList.remove('happy','excited','troubled','shy'); window.HANA && window.HANA.setEmotion('normal'); setStill('normal'); }, 8000);
+  emoTimer = setTimeout(()=>showEmotion('normal'), 8000);
 }
-// 3D がまだ・使えないときは、立ち絵の表情を切り替える(3D 表示中は画像を読み込まない)
-function setStill(emo){
+// 3D には表情を渡す。3D がまだ・使えないときは、立ち絵の画像を切り替える(3D 表示中は画像を読み込まない)
+function showEmotion(emo){
+  window.HANA && window.HANA.setEmotion(emo || 'normal');
   if (window.HANA && window.HANA.ready) return;
   $('hostStill').src = `/static/host/hana_${['happy','excited','troubled','shy'].includes(emo) ? emo : 'normal'}.png`;
 }
@@ -129,7 +172,13 @@ $('soundBtn').onclick = () => {
   soundOn = !soundOn;
   window.HANA && window.HANA.resumeAudio();   // 利用者の操作の中で AudioContext を有効にする(口の動きの解析に使う)
   $('soundBtn').textContent = soundOn ? '音声 オン' : '音声 オフ';
+  $('soundBtn').setAttribute('aria-pressed', soundOn);
+  updateStageSound();
 };
+// 配信画面の「音声を聞く」は、音声の合成が使えて、オフのときだけ出す。押したときの処理はナビのボタンと同じ
+let ttsReady = false;
+function updateStageSound(){ $('stageSound').hidden = !ttsReady || soundOn; }
+$('stageSound').onclick = () => { $('soundBtn').click(); $('soundBtn').focus({ preventScroll:true }); };
 
 // ================= コメント =================
 // サーバの時刻(ISO 8601、UTC)を、見ている人の地域の「12:34」にする。ないときは今の時刻
@@ -139,19 +188,34 @@ function addComment(nick, text, cls='', ts=null){
   const div = document.createElement('div');
   div.className = 'cm ' + cls;
   div.innerHTML = `<b>${esc(nick)}</b>${esc(text)}<time>${hhmm(ts)}</time>`;
-  box.appendChild(div);
+  box.insertBefore(div, typingEl.parentNode===box ? typingEl : null);   // 「入力中」が出ていれば、その上に入れる
   while (box.children.length > 80) box.removeChild(box.firstChild);
   box.scrollTop = box.scrollHeight;
 }
 
+// 花奈の「入力中」:自分がコメントを送ったら出し、返答(host_reply)が届いたら消す。
+// 雑談などで返答がないときは、8 秒たったら薄くして(.bye)から消す
+const typingEl = document.createElement('div');
+typingEl.className = 'typing';
+typingEl.innerHTML = '花奈が入力中<span aria-hidden="true"><i></i><i></i><i></i></span>';
+let typingTimer = null;   // 出している間だけ値が入る
+function showTyping(){
+  clearTimeout(typingTimer);
+  typingEl.classList.remove('bye');
+  const box = $('comments');
+  box.appendChild(typingEl);
+  box.scrollTop = box.scrollHeight;
+  typingTimer = setTimeout(()=>{ typingEl.classList.add('bye'); typingTimer = setTimeout(hideTyping, 400); }, 8000);
+}
+function hideTyping(){ clearTimeout(typingTimer); typingTimer = null; typingEl.remove(); }
+
 // ================= 商品 =================
 async function loadProducts(){
   products = await (await fetch('/api/products')).json();
-  if (!featured || !products.find(p=>p.id===featured.id)) featured = products[0] || null;
-  else featured = products.find(p=>p.id===featured.id);
-  renderFeatured(); renderStrip(); renderShelf(); renderChrome();
+  featured = (featured && products.find(p=>p.id===featured.id)) || products[0] || null;
+  renderFeatured(); renderStrip(); renderShelf(); renderRibbon();
 }
-// 商品画像(image_url があれば画像、なければ絵文字)
+// 画像のない商品(管理画面で追加したもの)は絵文字で代用する
 function thumbHtml(p){
   return p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy">` : esc(p.emoji);
 }
@@ -159,101 +223,114 @@ function thumbHtml(p){
 function offRate(p){
   return p.original_price > p.price && p.price > 0 ? Math.round((1 - p.price / p.original_price) * 100) : 0;
 }
-function offText(p){ const r = offRate(p); return r ? `${r}% OFF` : ''; }
+const offText = (p) => offRate(p) ? `${offRate(p)}%OFF` : '';
+const stockText = (p) => p.stock > 0 ? `残り${p.stock}点` : '在庫切れ';
+
+// 配信画面のすぐ下の「紹介中の商品」
 function renderFeatured(){
-  if (!featured){ $('productCard').style.display='none'; return; }
-  $('productCard').style.display='flex';
+  $('productCard').hidden = !featured;
+  if (!featured) return;
   $('pImg').innerHTML = thumbHtml(featured);
-  $('pTag').textContent = featured.tag || 'ご紹介中';
+  $('pTag').textContent = featured.tag || '紹介中';
   $('pName').textContent = featured.name;
   $('pDesc').textContent = featured.description;
   $('pPrice').textContent = yen(featured.price);
   $('pOrig').textContent = offRate(featured) ? yen(featured.original_price) : '';
   $('pOff').textContent = offText(featured);
-  const st = $('pStock');
-  st.textContent = featured.stock > 0 ? `残り${featured.stock}点` : '在庫切れ';
-  st.className = 'pstock' + (featured.stock <= 15 ? ' low' : '');
+  $('pStock').textContent = stockText(featured);
+  $('pStock').classList.toggle('low', featured.stock <= LOW_STOCK);
   $('buyBtn').disabled = featured.stock <= 0;
 }
-// ページ上部の商品の横並び(押すと「紹介中の商品」が切り替わる)
+function setFeaturedById(id){ const p = products.find(x=>x.id===id); if (p){ featured=p; renderFeatured(); markStrip(); } }
+$('buyBtn').onclick = () => featured && addToCart(featured.id);
+
+// 配信画面の下の横並び。押すと紹介中の商品が切り替わる(商品カードが画面の外にあれば、見える位置まで動かす)
 function renderStrip(){
   $('productStrip').innerHTML = products.map(p=>`
-    <button data-pick="${p.id}" class="${featured && featured.id===p.id ? 'on' : ''}">
+    <button data-pick="${p.id}">
       <div class="simg">${thumbHtml(p)}</div>
       <div class="sname">${esc(p.name)}</div>
       <div class="sprice">${yen(p.price)}</div>
     </button>`).join('');
-  $('productStrip').querySelectorAll('[data-pick]').forEach(b=>{ b.onclick = ()=>setFeaturedById(+b.dataset.pick); });
+  $('productStrip').querySelectorAll('[data-pick]').forEach(b=>{ b.onclick = ()=>{ setFeaturedById(+b.dataset.pick); $('productCard').scrollIntoView({ block:'nearest' }); }; });
+  markStrip();
 }
-function setFeaturedById(id){ const p = products.find(x=>x.id===id); if (p){ featured=p; renderFeatured(); renderStrip(); } }
+// 紹介中の印(aria-pressed。見た目も live.css がこの属性で変える)だけを付け替える。
+// 並びごと作り直すと、キーボードで押したボタンが消えてフォーカスが外れる
+function markStrip(){
+  $('productStrip').querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-pressed', !!featured && featured.id===+b.dataset.pick));
+}
 
-// 「本日の商品」の棚:大きな色つきカードを横に並べる
-const TINTS = ['#F8D2DF', '#C7DDF1', '#DAD1F1', '#FBE1CB', '#CFEADB', '#F3E9C6'];
-function askAbout(p){
-  setFeaturedById(p.id);
+// 「本日の商品」の一覧
+function renderShelf(){
+  $('productsCount').textContent = products.length ? `${products.length}点` : '';
+  $('shelf').innerHTML = products.map(p=>`
+    <article class="item">
+      <div class="item-img">${thumbHtml(p)}</div>
+      <div class="item-main">
+        ${p.tag ? `<span class="ptag">${esc(p.tag)}</span>` : ''}
+        <h3>${esc(p.name)}</h3>
+        <p>${esc(p.description)}</p>
+      </div>
+      <div class="item-buy">
+        <div class="item-price"><b>${yen(p.price)}</b>${offRate(p) ? `<em>${offText(p)}</em>` : ''}</div>
+        <div class="item-sub">${offRate(p) ? `<s>${yen(p.original_price)}</s>` : ''}<span class="pstock${p.stock <= LOW_STOCK ? ' low' : ''}">${stockText(p)}</span></div>
+      </div>
+      <div class="item-actions">
+        <button class="btn" data-cart="${p.id}" ${p.stock<=0 ? 'disabled' : ''}>カートに入れる</button>
+        <button class="linkbtn" data-ask="${p.id}">花奈に質問する</button>
+      </div>
+    </article>`).join('');
+  $('shelf').querySelectorAll('[data-cart]').forEach(b=>{ b.onclick = ()=>addToCart(+b.dataset.cart); });
+  $('shelf').querySelectorAll('[data-ask]').forEach(b=>{ b.onclick = ()=>askAbout(+b.dataset.ask); });
+}
+// 一覧の「花奈に質問する」:その商品を紹介中にして、質問を代わりに送る
+function askAbout(id){
+  const p = products.find(x=>x.id===id);
+  setFeaturedById(id);
   $('live').scrollIntoView();
   trySend(`${p.name}について教えてください`);
 }
-function renderShelf(){
-  $('shelf').innerHTML = products.map((p,i)=>`
-    <article class="tile" style="background:${TINTS[i % TINTS.length]}">
-      <div class="tile-eyebrow">${esc(p.tag || '本日の商品')}</div>
-      <h3 class="tile-name">${esc(p.name)}</h3>
-      <div class="tile-price">${yen(p.price)}${offRate(p) ? `<s>${yen(p.original_price)}</s><em>${offText(p)}</em>` : ''}</div>
-      <div class="tile-actions">
-        <button class="pill" data-cart="${p.id}" ${p.stock<=0 ? 'disabled' : ''}>${p.stock<=0 ? '在庫切れ' : 'カートに入れる'}</button>
-        <a data-ask="${p.id}">花奈に質問する</a>
-      </div>
-      <div class="tile-img">${thumbHtml(p)}</div>
-    </article>`).join('');
-  $('shelf').querySelectorAll('[data-cart]').forEach(b=>{ b.onclick = ()=>addToCart(+b.dataset.cart); });
-  $('shelf').querySelectorAll('[data-ask]').forEach(a=>{ a.onclick = ()=>askAbout(products.find(x=>x.id===+a.dataset.ask)); });
-  updatePaddles();
-}
-function updatePaddles(){
-  const el = $('shelf');
-  $('shelfPrev').disabled = el.scrollLeft <= 4;
-  $('shelfNext').disabled = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
-  $('shelfPrev').parentElement.classList.toggle('hidden', el.scrollWidth <= el.clientWidth + 4);
-}
-$('shelf').addEventListener('scroll', updatePaddles, { passive:true });
-window.addEventListener('resize', updatePaddles);
-$('shelfPrev').onclick = ()=>$('shelf').scrollBy({ left:-420, behavior:'smooth' });
-$('shelfNext').onclick = ()=>$('shelf').scrollBy({ left: 420, behavior:'smooth' });
-
-// お知らせの帯・フッターの商品リンク(数字は商品データから作る)
-function renderChrome(){
+// 帯の割引率は商品データから計算する(値引き中の商品がなければ出さない)
+function renderRibbon(){
   const maxOff = Math.max(0, ...products.map(offRate));
-  $('ribbonText').textContent = (maxOff ? `ライブ限定価格で、最大${maxOff}%オフ。` : '') + '全国どこでも送料無料でお届けします。';
-  $('footProducts').innerHTML = products.map(p=>`<a data-foot="${p.id}">${esc(p.name)}</a>`).join('');
-  $('footProducts').querySelectorAll('[data-foot]').forEach(a=>{ a.onclick = ()=>{ setFeaturedById(+a.dataset.foot); $('live').scrollIntoView(); }; });
+  $('ribbonText').textContent = '全国送料無料・ご注文から3〜5日でお届け' + (maxOff ? `・最大${maxOff}%OFF` : '');
 }
 function focusAsk(){ $('live').scrollIntoView(); setTimeout(()=>$('input').focus({ preventScroll:true }), 350); }
+$('heroAsk').onclick = focusAsk;
+$('askBubble').onclick = focusAsk;
+// 右下の丸いボタンは、ライブ欄が画面に見えている間は隠す(送信ボタンに重なる。見えているなら不要)
+new IntersectionObserver(([e])=>{ $('askBubble').classList.toggle('away', e.isIntersecting); }, { threshold: 0.25 })
+  .observe(document.querySelector('.livegrid'));
 
 // ================= カート =================
 async function refreshCart(){
   if (!username){ cart=[]; renderCartUI(); return; }
-  const res = await fetch('/api/cart', { headers: authHeaders() });
+  const res = await fetch('/api/cart');
   cart = res.ok ? await res.json() : [];
   renderCartUI();
 }
+const cartSum = () => cart.reduce((s,c)=>s+c.quantity*c.product.price, 0);
 function renderCartUI(){
   const count = cart.reduce((s,c)=>s+c.quantity,0);
   $('cartInfo').textContent = count ? `カートに${count}点` : '';
   $('bagCount').textContent = count || '';
   $('cartCount').textContent = count ? `(${count}点)` : '';
-  const total = cart.reduce((s,c)=>s+c.quantity*c.product.price,0);
-  $('cartTotal').textContent = yen(total);
+  $('cartTotal').textContent = yen(cartSum());
   $('toPayBtn').disabled = !count;
+  $('toPayBtn').hidden = !count;   // 空のときは「レジに進む(¥0)」を出さず、「本日の商品を見る」だけにする
   $('cartList').innerHTML = cart.length
     ? cart.map(c=>`<div class="cartrow">
-        <div class="thumb sm">${thumbHtml(c.product)}</div>
+        <div class="thumb">${thumbHtml(c.product)}</div>
         <span class="nm">${esc(c.product.name)} × ${c.quantity}</span>
-        <span>${yen(c.product.price*c.quantity)}</span><a href="#" data-rm="${c.id}">削除</a></div>`).join('')
-    : `<div style="color:var(--sub);padding:10px 0">${username?'カートは空です':'ログインするとカートをご利用いただけます'}</div>`;
-  $('cartList').querySelectorAll('[data-rm]').forEach(a=>{
-    a.onclick = async (e)=>{ e.preventDefault(); await fetch(`/api/cart/${a.dataset.rm}`,{method:'DELETE',headers:authHeaders()}); refreshCart(); };
+        <span>${yen(c.product.price*c.quantity)}</span><button class="linkbtn" data-rm="${c.id}">削除</button></div>`).join('')
+    : `<p class="cartempty">${username ? 'カートに商品はありません。' : 'カートを使うには、ログインまたはゲスト参加が必要です。'}<br>
+        <a class="btn" href="#products" data-shop>本日の商品を見る</a></p>`;
+  $('cartList').querySelectorAll('[data-rm]').forEach(b=>{
+    b.onclick = async ()=>{ await fetch(`/api/cart/${b.dataset.rm}`, { method:'DELETE', headers:authHeaders() }); await refreshCart(); refocusModal(); };
   });
+  // 「本日の商品を見る」:モーダルを閉じ、あとはリンクの動作で一覧(#products)へ移る
+  $('cartList').querySelectorAll('[data-shop]').forEach(a=>{ a.onclick = closeModal; });
 }
 async function addToCart(productId){
   if (!username) return openAuth(()=>addToCart(productId));
@@ -262,7 +339,10 @@ async function addToCart(productId){
   toast('カートに追加しました');
   refreshCart();
 }
-$('buyBtn').onclick = () => featured && addToCart(featured.id);
+const openDrawer = ()=>{ openModal('drawerMask'); refreshCart(); };
+$('drawerBtn').onclick = openDrawer;
+$('bagBtn').onclick = openDrawer;
+$('drawerClose').onclick = closeModal;
 
 // ================= 決済(モック) =================
 const PAY_METHODS = [
@@ -274,62 +354,62 @@ let payMethod = 'credit_card';
 $('toPayBtn').onclick = () => {
   if (!username) return openAuth();
   if (!cart.length) return;
-  $('drawerMask').classList.remove('open');
   renderPayStep1();
-  $('payMask').classList.add('open');
+  openModal('payMask');
 };
 function bindClosePay(){
-  $('payBody').querySelector('[data-close-pay]').onclick = ()=>$('payMask').classList.remove('open');
+  const b = $('payBody').querySelector('[data-close-pay]');
+  b.onclick = closeModal;
+  if ($('payMask').classList.contains('open')) b.focus();   // 処理中に閉じられていたら、フォーカスを奪わない
 }
 function renderPayStep1(){
-  const total = cart.reduce((s,c)=>s+c.quantity*c.product.price,0);
   $('payBody').innerHTML = `
-    <h3 style="text-align:center">お支払い方法</h3>
-    <div class="note" style="text-align:center">合計 <b style="font-size:17px;color:var(--ink)">${yen(total)}</b>(送料無料)</div>
-    ${PAY_METHODS.map(m=>`<div class="payopt ${m.id===payMethod?'sel':''}" data-pay="${m.id}"><span class="radio"></span>${m.label}</div>`).join('')}
-    <div class="note" style="text-align:center;margin-top:10px">※デモのため実際の決済は行われません</div>
+    <h3 id="payTitle">お支払い方法</h3>
+    <div class="note">合計 <b>${yen(cartSum())}</b>(送料無料)</div>
+    <div role="radiogroup" aria-labelledby="payTitle">
+    ${PAY_METHODS.map(m=>`<div class="payopt" role="radio" data-pay="${m.id}"><span class="radio"></span>${m.label}</div>`).join('')}
+    </div>
+    <div class="note">※デモのため実際の決済は行われません</div>
     <button class="primarybtn" id="payGo">注文を確定する</button>
-    <div class="switchline"><a id="payCancel">キャンセル</a></div>`;
-  $('payBody').querySelectorAll('[data-pay]').forEach(d=>{ d.onclick = ()=>{ payMethod=d.dataset.pay; renderPayStep1(); }; });
-  $('payCancel').onclick = ()=>$('payMask').classList.remove('open');
+    <div class="switchline"><button class="linkbtn" id="payCancel">キャンセル</button></div>`;
+  // ラジオボタンと同じ操作:Tab で選択中の1つに移り、矢印キーで選び替える
+  const opts = [...$('payBody').querySelectorAll('[data-pay]')];
+  const select = (d)=>{
+    payMethod = d.dataset.pay;
+    opts.forEach(o=>{ const on = o===d; o.classList.toggle('sel', on); o.setAttribute('aria-checked', on); o.tabIndex = on ? 0 : -1; });
+  };
+  select(opts.find(o=>o.dataset.pay===payMethod));
+  opts.forEach((d,i)=>{
+    d.onclick = ()=>select(d);
+    d.onkeydown = (e)=>{
+      const step = { ArrowDown:1, ArrowRight:1, ArrowUp:-1, ArrowLeft:-1, ' ':0, Enter:0 }[e.key];
+      if (step===undefined) return;
+      e.preventDefault();
+      const next = opts[(i + step + opts.length) % opts.length];
+      select(next); next.focus();
+    };
+  });
+  $('payCancel').onclick = closeModal;
   $('payGo').onclick = doPay;
 }
 async function doPay(){
-  $('payBody').innerHTML = `<h3 style="text-align:center">決済処理中</h3><div class="spinner"></div>
-    <div class="note" style="text-align:center">${PAY_METHODS.find(m=>m.id===payMethod).label}で処理しています…</div>`;
+  $('payBody').innerHTML = `<h3 id="payTitle">決済処理中</h3><div class="spinner"></div>
+    <div class="note">${PAY_METHODS.find(m=>m.id===payMethod).label}で処理しています…</div>`;
+  refocusModal();
+  // 決済はモックで、待つ相手がいない。処理中の画面が一瞬で消えないよう 1.2 秒だけ見せる
   await new Promise(r=>setTimeout(r,1200));
   const res = await fetch('/api/orders/checkout', { method:'POST', headers: authHeaders(), body: JSON.stringify({payment_method: payMethod}) });
   const data = await res.json().catch(()=>({}));
-  if (!res.ok){
-    $('payBody').innerHTML = `<h3 style="text-align:center">決済に失敗しました</h3>
-      <div class="note" style="text-align:center">${esc(data.detail||'エラーが発生しました')}</div>
+  $('payBody').innerHTML = res.ok
+    ? `<div class="successcheck">✓</div>
+      <h3 id="payTitle">ご注文ありがとうございます</h3>
+      <div class="note">注文番号 #${data.id} / ${yen(data.total)}<br>デモのため、商品は発送されません</div>
+      <button class="primarybtn" data-close-pay>配信にもどる</button>`
+    : `<h3 id="payTitle">決済に失敗しました</h3>
+      <div class="note">${esc(data.detail||'エラーが発生しました')}</div>
       <button class="primarybtn" data-close-pay>閉じる</button>`;
-    bindClosePay(); refreshCart(); loadProducts(); return;
-  }
-  $('payBody').innerHTML = `<div class="successcheck">✓</div>
-    <h3 style="text-align:center">ご注文ありがとうございます</h3>
-    <div class="note" style="text-align:center">注文番号 #${data.id} / ${yen(data.total)}<br>3〜5日でお届けいたします</div>
-    <button class="primarybtn" data-close-pay>配信にもどる</button>`;
   bindClosePay(); refreshCart(); loadProducts();
 }
-
-// ================= カートのモーダル =================
-const openDrawer = ()=>{ $('drawerMask').classList.add('open'); refreshCart(); };
-$('drawerBtn').onclick = openDrawer;
-$('bagBtn').onclick = openDrawer;
-$('footCart').onclick = openDrawer;
-$('footLogin').onclick = ()=>$('userBtn').click();
-$('heroAsk').onclick = focusAsk;
-$('askBubble').onclick = focusAsk;
-// 「花奈に質問する」の丸いボタンは、ライブ欄(入力欄)が画面に見えている間は隠す(送信ボタンに重なるため。見えているなら不要)
-if ('IntersectionObserver' in window){
-  new IntersectionObserver(([e])=>{ $('askBubble').classList.toggle('away', e.isIntersecting); }, { threshold: 0.25 })
-    .observe(document.querySelector('.livegrid'));
-}
-$('drawerClose').onclick = ()=>$('drawerMask').classList.remove('open');
-[['drawerMask'],['payMask'],['authMask']].forEach(([id])=>{
-  $(id).addEventListener('click', (e)=>{ if (e.target===$(id)) $(id).classList.remove('open'); });
-});
 
 // ================= WebSocket =================
 let pendingSend = null;   // 接続確立前に送ろうとしたコメント(ログイン直後など)
@@ -337,7 +417,7 @@ function connect(){
   const proto = location.protocol==='https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws/live`);
   ws.onopen = ()=>{
-    $('connState').textContent = 'ライブ接続中';
+    $('connState').textContent = '';
     if (pendingSend){ const t = pendingSend; pendingSend = null; trySend(t); }
   };
   ws.onclose = ()=>{ $('connState').textContent = '再接続中…'; setTimeout(connect, 2000); };
@@ -350,10 +430,15 @@ function connect(){
           if (c.kind==='host') addComment('花奈', c.text, 'host', c.ts);
           else addComment(c.nickname, c.text, c.nickname===username ? 'me' : '', c.ts);
         });
+        if (typingTimer) showTyping();   // ログイン直後に送ったとき(履歴より先に送信している)は、消えた「入力中」を出し直す
         break;
-      case 'viewers': $('viewers').textContent = m.count; break;
+      case 'viewers':
+        $('viewers').textContent = m.count;
+        $('stageViewers').textContent = `${m.count}人が視聴中`;
+        break;
       case 'comment': addComment(m.nickname, m.text, m.nickname===username?'me':'', m.ts); break;
       case 'host_reply':
+        hideTyping();
         addComment('花奈', m.text, 'host', m.ts);   // 表示名は字幕と揃える(m.nickname は読み上げ用のカタカナ表記)
         if (m.product_id) setFeaturedById(m.product_id);
         lastReplyId = m.id;
@@ -362,13 +447,12 @@ function connect(){
       case 'host_audio':
         if (m.id === lastReplyId) hostAudio(m.audio_url);   // すでに次の発言に移っていたら、古い音声は流さない
         break;
-      case 'purchase': {
+      case 'purchase':
         addComment('お知らせ', `${m.nickname}さんが ${m.items.map(i=>`${i.name}×${i.quantity}`).join('、')} を購入しました`, 'sys', m.ts);
         if (m.stocks){ products.forEach(p=>{ if (m.stocks[p.id]!==undefined) p.stock=m.stocks[p.id]; }); renderFeatured(); renderShelf(); }
         break;
-      }
       case 'products_changed': loadProducts(); break;
-      case 'error': toast(m.message); if (!username) openAuth(); break;
+      case 'error': hideTyping(); toast(m.message); if (!username) openAuth(); break;
     }
   };
 }
@@ -382,13 +466,16 @@ function trySend(text){
   if (!text) return;
   if (!username) return openAuth(()=>trySend(text));
   if (!ws || ws.readyState!==1){ pendingSend = text; return; }
-  ws.send(JSON.stringify({ type:'comment', text }));   // トークンは送らない(Cookie で認証済み)
+  ws.send(JSON.stringify({ type:'comment', text }));   // トークンは送らない(接続時に Cookie で認証済み)
+  showTyping();
 }
 $('sendBtn').onclick = ()=>{ trySend($('input').value); $('input').value=''; };
 $('input').addEventListener('keydown', (e)=>{
   // 日本語入力で変換を確定する Enter は送信にしない(isComposing。古い Safari は keyCode 229 で判定)
   if (e.key==='Enter' && !e.isComposing && e.keyCode!==229){ e.preventDefault(); trySend($('input').value); $('input').value=''; }
 });
+// 質問の候補:押すと、書いてある文をそのまま送る(入力中の文は消さない)
+$('suggest').querySelectorAll('button').forEach(b=>{ b.onclick = ()=>trySend(b.textContent); });
 
 // ================= スマホ:入力中の表示 =================
 // キーボードが出ると見える範囲が狭くなり、配信画面が画面外に押し出される。
@@ -420,30 +507,16 @@ $('input').addEventListener('focus', ()=>setChatting(true));
 $('input').addEventListener('blur', ()=>setChatting(false));
 if (vv){ vv.addEventListener('resize', fitChat); vv.addEventListener('scroll', fitChat); }
 chatMQ.addEventListener('change', ()=>{ if (!chatMQ.matches) setChatting(false); });
-// 送信ボタンを押しても入力欄からフォーカスを外さない(キーボードが閉じず、続けて入力できる)
-$('sendBtn').addEventListener('mousedown', (e)=>e.preventDefault());
+// 送信ボタンや質問の候補を押しても入力欄からフォーカスを外さない(キーボードが閉じず、続けて入力できる)
+['sendBtn', 'suggest'].forEach(id=>$(id).addEventListener('mousedown', (e)=>e.preventDefault()));
 $('chatClose').onclick = ()=>$('input').blur();
-
-// ================= アクセシビリティ =================
-// href のない <a>(クリックで動作するもの)は、そのままだと Tab キーで選べず Enter でも押せない。
-// ボタンとして扱えるようにする(あとから描画される要素にも効くよう、イベントは document で受ける)
-function markLinkButtons(root){
-  root.querySelectorAll('a:not([href]):not([role])').forEach(a=>{ a.setAttribute('role','button'); a.tabIndex = 0; });
-}
-new MutationObserver(()=>markLinkButtons(document.body)).observe(document.body, { childList:true, subtree:true });
-markLinkButtons(document.body);
-document.addEventListener('keydown', (e)=>{
-  if ((e.key==='Enter' || e.key===' ') && e.target.matches && e.target.matches('a[role="button"]')){ e.preventDefault(); e.target.click(); }
-});
-document.addEventListener('keydown', (e)=>{     // Esc でモーダルを閉じる
-  if (e.key==='Escape') document.querySelectorAll('.mask.open').forEach(m=>m.classList.remove('open'));
-});
 
 // ================= 起動 =================
 setAuthMode('login');
-// 音声クレジット(VOICEVOX の利用規約に従いキャラクター名を表示)・回答生成の表示
+// 音声のクレジット(VOICEVOX の利用規約に従い、キャラクター名を表示する)と、回答生成の表示
 fetch('/api/meta').then(r=>r.json()).then(m=>{
   $('ttsCredit').textContent = m.tts_credit || 'なし(文字のみ)';
+  ttsReady = !!m.tts_credit; updateStageSound();
   $('llmCredit').textContent = m.llm;
 }).catch(()=>{});
 // 接続はログイン状態が分かってから(履歴の中の自分のコメントを見分けるため)
