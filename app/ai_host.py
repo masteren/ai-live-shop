@@ -140,12 +140,28 @@ def facts_are_consistent(reply: str, products, product=None) -> bool:
     話題の商品は、まず文に出てくる商品名で決める。LLM が返す product_id(product)は間違っていることも
     null のこともあるので、商品名が出てこないときだけ使う。"""
     current = [product] if product is not None else list(products)
+    japanese = host_rules.is_japanese(reply)
     for sentence in re.split(r"(?<=[。!?!?\n])", reply):
-        named = host_rules.products_named(sentence, products)
-        current = named or current         # 商品名のない文は、前の文の続きとして見る
-        if not _numbers_match(sentence, current, host_rules.is_japanese(reply)):
+        mentions = host_rules.product_mentions(sentence, products)
+        if not mentions:                   # 商品名のない文は、前の文の続きとして見る
+            if not _numbers_match(sentence, current, japanese):
+                return False
+            continue
+        if not all(_numbers_match(part, ps, japanese) for part, ps in _split_by_product(sentence, mentions)):
             return False
+        current = mentions[-1][2]
     return True
+
+
+def _split_by_product(sentence: str, mentions) -> list:
+    """1つの文に商品が複数出てくるとき、どの数字がどの商品のものかで文を分ける:[(部分, 商品), …]
+
+    「イヤホンは4,980円、マグは1,880円」→ 数字は直前の商品のもの
+    「4,980円のイヤホンと1,880円のマグ」→ 最初の商品名より前に数字があれば、数字は直後の商品のもの"""
+    before = bool(re.search(r"\d", sentence[:mentions[0][0]]))
+    cuts = [m[1] for m in mentions[:-1]] if before else [m[0] for m in mentions[1:]]
+    edges = [0, *cuts, len(sentence)]
+    return [(sentence[a:b], m[2]) for a, b, m in zip(edges, edges[1:], mentions)]
 
 
 def _numbers_match(reply: str, products, japanese: bool) -> bool:
@@ -361,9 +377,9 @@ class AIHost:
 
             reply, product_id, emotion = parsed
             product = next((p for p in products if p.id == product_id), None)
-            # LLM が商品を示さなかったときは、質問に出てきた商品(1つだけなら)の話として確かめる
+            # 質問に出てきた商品が1つだけなら、その商品の話として確かめる(LLM が返した id より確か)
             asked = host_rules.products_named(question, products)
-            topic = product or (asked[0] if len(asked) == 1 else None)
+            topic = asked[0] if len(asked) == 1 else product
             if not facts_are_consistent(reply, products, topic):
                 # 数字が DB と違う返答は視聴者に見せない(履歴にも残さない)
                 logger.warning("LLM の返答の数字が商品データと一致しません: %.80r", reply)

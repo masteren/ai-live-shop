@@ -20,7 +20,7 @@ AI ホスト「花奈」がライブ配信のコメントに音声で答え、�
 | フロント | HTML / CSS / JavaScript、three.js + three-vrm |
 | iOS | SwiftUI / URLSession / Keychain |
 | インフラ | Docker Compose、Nginx、Let's Encrypt |
-| テスト | pytest 217件、E2E 44件、XCUITest、GitHub Actions |
+| テスト | pytest 224件、E2E 44件、XCUITest、GitHub Actions |
 
 設計資料:[要件定義](docs/design/requirements.md) / [ER 図](docs/design/er.md) / [シーケンス図](docs/design/sequence.md) / [画面遷移図](docs/design/screens.md)
 

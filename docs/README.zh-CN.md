@@ -20,7 +20,7 @@ AI 主播「花奈」用语音回答直播弹幕，观众可以直接下单购�
 | 前端 | HTML / CSS / JavaScript、three.js + three-vrm |
 | iOS | SwiftUI / URLSession / Keychain |
 | 基础设施 | Docker Compose、Nginx、Let's Encrypt |
-| 测试 | pytest 217 个、E2E 44 个、XCUITest、GitHub Actions |
+| 测试 | pytest 224 个、E2E 44 个、XCUITest、GitHub Actions |
 
 设计资料（日文）：[需求定义](design/requirements.md) / [ER 图](design/er.md) / [时序图](design/sequence.md) / [页面流转图](design/screens.md)
 

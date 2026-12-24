@@ -20,6 +20,7 @@
 """
 import asyncio
 import hashlib
+import re
 import secrets
 import unicodedata
 from datetime import timedelta
@@ -49,14 +50,20 @@ NO_PASSWORD = "!"         # ゲストの password_hash。_parse_hash で形式�
 
 # 配信側の表示名。視聴者が名乗ると、AI ホストやお知らせの発言に見えてしまう
 _RESERVED_PARTS = ("花奈", "お知らせ", "運営", "公式")                    # 含むだけで不可
-_RESERVED_NAMES = {n.casefold() for n in (settings.host_name, "ハナ", "はな", "hana", *BOT_NAMES)}
+
+
+def _plain_name(name: str) -> str:
+    """全角・半角、大文字・小文字、区切り記号の違いをなくす(「ハ-ナ」も「ハナ」として比べる)"""
+    return re.sub(r"[-_.\s]", "", unicodedata.normalize("NFKC", name).casefold())
+
+
+_RESERVED_NAMES = {_plain_name(n) for n in (settings.host_name, "ハナ", "はな", "hana", *BOT_NAMES)}
 
 
 def is_reserved_name(username: str) -> bool:
-    """配信側の名前と紛らわしいか。全角・半角、大文字・小文字、区切り記号の違いは無視して比べる"""
-    name = unicodedata.normalize("NFKC", username).casefold()
-    return (name in _RESERVED_NAMES or name.strip("-_") in _RESERVED_NAMES
-            or any(part in name for part in _RESERVED_PARTS))
+    """配信側の名前と紛らわしいか"""
+    name = _plain_name(username)
+    return name in _RESERVED_NAMES or any(part in name for part in _RESERVED_PARTS)
 
 
 login_limiter = SlidingWindowLimiter(settings.login_fail_limit, settings.login_fail_window)

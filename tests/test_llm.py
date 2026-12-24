@@ -148,6 +148,9 @@ def _products() -> list[Any]:     # テスト用の SimpleNamespace を Product 
     ("イヤホンは3,980円です。", False),                        # 別商品の通常価格と同じ数字
     ("価格は3,980円です。", True),                             # 商品名がなければ見分けられない(限界)
     ("イヤホンは4,980円、マグは1,880円です。", True),
+    ("イヤホンは1,880円、マグは4,980円です。", False),         # 価格が入れ替わっている
+    ("4,980円のイヤホンと、1,880円のマグがあります。", True),
+    ("1,880円のイヤホンと、4,980円のマグがあります。", False),
     ("イヤホンがおすすめです。いまなら1,880円です。", False),  # 商品名のない文は、前の文の続き
     ("イヤホンは4,500円です。", False),
     ("在庫が15点ございます。", True),
@@ -348,8 +351,9 @@ async def test_wrong_product_id_does_not_let_another_price_through(use_llm, prod
     assert "1,880" not in reply and "4,980円" in reply
 
 
-async def test_unnamed_price_is_checked_against_the_product_asked_about(use_llm):
-    raw = json.dumps({"reply": "1,880円です。", "product_id": None, "emotion": "normal"}, ensure_ascii=False)
+@pytest.mark.parametrize("product_id", [None, 2])
+async def test_unnamed_price_is_checked_against_the_product_asked_about(use_llm, product_id):
+    raw = json.dumps({"reply": "1,880円です。", "product_id": product_id, "emotion": "normal"}, ensure_ascii=False)
     use_llm(OpenAILLM("k", "m", "https://api.openai.com/v1", openai_transport(raw, [])))
     assert "4,980円" in (await host._generate("taro", "イヤホンはいくら?"))[0]
 
@@ -359,3 +363,12 @@ async def test_reply_with_only_a_fake_referral_is_not_shown(use_llm):
     use_llm(OpenAILLM("k", "m", "https://api.openai.com/v1", openai_transport(raw, [])))
     reply = (await host._generate("taro", "送料はいくら?"))[0]
     assert reply and "公式サイト" not in reply
+
+
+def test_part_of_a_longer_product_name_is_not_another_product():
+    from types import SimpleNamespace as P
+    from app.host_rules import products_named
+    charger = P(id=9, name="ワイヤレス充電器")
+    earphones = _products()[0]
+    assert products_named("ワイヤレスイヤホンは4,980円です。", [charger, earphones]) == [earphones]
+    assert products_named("充電器は人気です。", [charger, earphones]) == [charger]

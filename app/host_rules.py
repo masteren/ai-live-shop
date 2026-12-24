@@ -161,11 +161,28 @@ def find_product(text: str, products: Sequence) -> Optional[Any]:
     return None
 
 
+def product_mentions(text: str, products: Iterable) -> "List[tuple[int, int, List[Any]]]":
+    """文中に出てくる商品名(略称を含む)を (開始, 終了, その名前に当たる商品) で、出てくる順に返す。
+
+    「保温」のような漢字2文字は、商品名ではなく性質の説明にも使われるので数えない。
+    「ワイヤレスイヤホン」の中の「ワイヤレス」のように、より長い名前の一部は別の商品の名前とは見なさない。"""
+    spans: "dict[tuple[int, int], List[Any]]" = {}
+    for p in products:
+        kws = [k for k in product_keywords(p.name) if not re.fullmatch(r"[一-龠々]{2}", k)]
+        if kws:
+            # 長い順に並んでいるので、同じ位置では最も長い名前に一致する
+            for m in re.finditer("|".join(map(re.escape, kws)), text):
+                spans.setdefault(m.span(), []).append(p)
+    return [(a, b, ps) for (a, b), ps in sorted(spans.items())
+            if not any((c, d) != (a, b) and c <= a and b <= d for c, d in spans)]
+
+
 def products_named(text: str, products: Iterable) -> List[Any]:
-    """文中に名前(略称を含む)が出てくる商品をすべて返す。
-    「保温」のような漢字2文字は、商品名ではなく性質の説明にも使われるので数えない"""
-    return [p for p in products
-            if any(kw in text for kw in product_keywords(p.name) if not re.fullmatch(r"[一-龠々]{2}", kw))]
+    """文中に名前が出てくる商品(重複なし、出てくる順)"""
+    found: List[Any] = []
+    for _, _, ps in product_mentions(text, products):
+        found.extend(p for p in ps if p not in found)
+    return found
 
 
 def detect_intent(text: str) -> Optional[str]:
