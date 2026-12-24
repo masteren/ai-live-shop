@@ -26,8 +26,6 @@
 2. **`cast` 和 `assert` 的区别**:`cast` 只是告诉检查器"相信我",运行时不检查;`assert` 运行时真的会检查。测试里用 `assert`(不对就让测试失败),产品代码里类型确定的地方用 `cast`。
 3. **Pylance 和 mypy 看的点不完全一样**:比如 `ai_host` 的 `emotion` 那一行,两个都报;`orders` 的 `rowcount` 只有 Pylance 报。两个都跑才放心。
 
-> 面接用:「flake8 と mypy、Pylance で静的解析をかけて、警告をゼロにしています。型チェッカーが理解できる書き方に直しただけで、動作は変えていません。テストと E2E で確認しました。」
-
 ## 术语
 - 静态分析 = 静的解析(せいてきかいせき)/ static analysis
 - 类型收窄 = 型の絞り込み(かたのしぼりこみ)/ type narrowing

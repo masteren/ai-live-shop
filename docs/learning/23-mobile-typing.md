@@ -20,12 +20,8 @@ iOS Safari 弹出键盘时,**页面的布局尺寸(layout viewport)不变**,只�
 
 所以聊天模式把这两个值写进 CSS 变量 `--vv-h` / `--vv-top`,固定定位的元素按它们摆放;键盘高度变化(`resize`)、iOS 自己滚动(`scroll`)时再更新一次。
 
-> 面试用:「スマホでキーボードが表示されると、visualViewport の高さが変わるので、それに合わせて入力欄の位置を調整しました。」
-
 ### IME 変換中の Enter(アイエムイー / IME composition)
-日语输入时,Enter 先用来「确定变换」,这时 `keydown` 的 `isComposing` 是 `true`。只看 `e.key === 'Enter'` 就会误发送。日本的面试官对这个很敏感——日本用户每天都会遇到这种 bug。
-
-> 面試用:「日本語入力の変換確定の Enter で送信されないよう、isComposing を見ています。」
+日语输入时,Enter 先用来「确定变换」,这时 `keydown` 的 `isComposing` 是 `true`。只看 `e.key === 'Enter'` 就会误发送。日本用户每天都会遇到这种 bug。
 
 ### 为什么「盖一层白布」不行,改成 visibility:hidden
 一开始用 `position:fixed` 的白色遮罩盖住其他内容,结果键盘上方的工具条(^ v ✓)后面还是透出商品卡片。原因:iOS 上 fixed 元素只画到「看得见的部分」为止,再往下 Safari 直接显示页面本身。

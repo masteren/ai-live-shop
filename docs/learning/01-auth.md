@@ -50,7 +50,7 @@ WebSocket 握手时也放这个头
 - WebSocket 的 Origin 检查与弹幕限流:`app/main.py` 的 `_origin_allowed` 与 `live_ws`
 - 前端:`app/static/index.html` 的 `setSession` / `checkSession` / `reconnect`
 
-## 5. 设计上的取舍(面试会问)
+## 5. 设计上的取舍
 - **为什么 Web 和 iOS 用两种方式?** Cookie 是浏览器的机制,能做到 JS 读不到;原生 App 没有 XSS 的问题,放请求头更自然,也不需要 CSRF 对策。两种方式共用同一张会话表,所以服务器逻辑只有一份。
 - **为什么 DB 只存哈希?** 万一 DB 泄露,攻击者拿到的是哈希,不能直接拿来登录。令牌是 32 字节随机值,不像密码那样会被字典猜中,所以用一次 SHA-256 就够了,不需要 pbkdf2 那样的慢哈希。
 - **SameSite=Lax 已经防 CSRF 了,为什么还要 CSRF 令牌?** 纵深防御:老浏览器、同站的子域名等情况下 SameSite 不一定可靠。这也是你在 JS-2-18 学的做法。

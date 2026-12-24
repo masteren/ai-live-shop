@@ -57,8 +57,6 @@
 - 不能只靠 `document.activeElement` 记住「原来的按钮」。Safari 里点按钮不会让它获得焦点,所以改成记录最后操作的元素(`lastPressed`)。
 - 支付窗口会用 `innerHTML` 重画,有焦点的按钮会消失,焦点掉到 `body`。重画后要放回弹窗里(`refocusModal`)。
 
-> 面接用:「モーダルは role や aria-modal を付けるだけでなく、フォーカスの移動・閉じ込め・復帰まで実装しました。」
-
 ### 单选按钮的键盘操作(ラジオグループ / radio group)
 一组单选按钮对 Tab 来说只算**一站**:选中的 `tabIndex=0`,其他 `-1`,组内用方向键切换。这叫 roving tabindex。
 另外,以前每次选择都重画整个窗口,焦点会丢;现在只更新 class 和 `aria-checked`。

@@ -25,8 +25,6 @@
 ### 4. 旧版 App 不受影响
 iOS 的 `LiveEvent.decode` 遇到不认识的 `type` 返回 `nil`(忽略)。所以服务器先上线,旧版 App 也不会出错——这叫**後方互換性**(こうほうごかんせい / backward compatibility)。
 
-> 面接用:「新しいメッセージ種別を追加しても、古いクライアントは知らない種別を無視する設計なので、後方互換性を保てます。」
-
 ## 自我检查
 1. 为什么 `history` 用 `ws.send_text` 只发给一个人,而不是 `manager.broadcast`?
 2. 如果先 `connections.add(ws)` 再发历史,举一个会出现重复弹幕的具体时序。

@@ -16,7 +16,7 @@
 | 用 `.env` 切换行为 | Node-04 dotenv、Node-05 `process.env` |
 | 日志的级别 | Node 课里的 `console.log` / `console.error` 的正式版 |
 
-## 3. 为什么这样设计(面试会问)
+## 3. 为什么这样设计
 - **依赖倒置**:业务逻辑(ai_host)依赖「抽象」而不是「具体的 VOICEVOX」。换引擎(比如 OmniVoice)只需新增一个类,ai_host 不用改。
 - **方便测试**:测试时换成 `NullTTS` 或假的实现(mock),不需要真的启动 VOICEVOX。
 - **logging 比 print 好在哪**:有时间戳和级别,可以按级别过滤;部署后能统一收集(`docker logs` 等);`logger.exception` 会自动带上异常的堆栈。

@@ -16,7 +16,7 @@
 | 取回答 | `content[].text` | `choices[0].message.content` |
 提示词、历史、JSON 解析、失败降级都是共用的。
 
-## 3. 「不信任 LLM 的输出」(面试重点)
+## 3. 「不信任 LLM 的输出」
 `parse_llm_reply` 做的检查:
 - 不是 JSON、不是对象、没有 `reply` 字符串 → 返回 None → **不把原文给观众看**,改用规则回答
 - `product_id` 只接受真实存在的 id(防止 LLM 编造)

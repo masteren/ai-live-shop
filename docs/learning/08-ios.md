@@ -16,7 +16,7 @@
 - JS 的对象 ↔ Swift 的 `struct` + `Codable`(JSON 自动转换;`convertFromSnakeCase` 把 `original_price` 变成 `originalPrice`)
 - JS-2-16/17 的 LocalStorage、Cookie ↔ iOS 的 UserDefaults(不加密)和 Keychain(加密)
 
-## 3. 设计上的要点(面试会问)
+## 3. 设计上的要点
 - **为什么 iOS 用 Bearer、不用 Cookie?** 原生 App 没有「别的网站借用 Cookie」的问题(CSRF),在请求头里带令牌更简单直接。服务器两种都支持,共用同一张会话表 → 这就是认证改造时设计成两种方式的原因。
 - **为什么令牌放 Keychain?** UserDefaults 是普通的 plist 文件,不加密;Keychain 由系统加密保存。和 Web 版不放 localStorage 是同一个思想。
 - **一套 API,多种客户端**:REST + WebSocket 的接口设计没有依赖浏览器,所以 iOS 能直接复用 → 后端设计的好坏在这里体现。

@@ -29,7 +29,7 @@ alembic upgrade head --sql  # 不连 DB,只输出 SQL(检查用)
 ```
 注意:autogenerate 生成后**一定要读一遍**再提交,它猜不出「改名」(会变成删除+新增,数据丢失)。
 
-## 5. 面试会问
+## 5. 设计上的取舍
 - **为什么照合顺序用 utf8mb4_bin?** 默认的 `utf8mb4_0900_ai_ci` 不区分大小写和重音(ai = accent insensitive),比如 `Taro` 和 `taro` 会被当成同一个用户名;用 bin(按字节比较)和 SQLite 的行为一致。
 - **SQLite 的迁移为什么要 batch 模式?** SQLite 的 ALTER TABLE 不能删列/改列,Alembic 用「建新表 → 复制数据 → 删旧表」来实现。
 - **启动时自动迁移有什么风险?** 多台服务器同时启动可能同时迁移;大表迁移会拖慢启动。规模大了以后,应该在部署流程里单独执行 `alembic upgrade head`,并设置 `AUTO_MIGRATE=false`。
