@@ -11,6 +11,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .config import settings
+
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 
 # 入力チェック(Pydantic)のエラーは、既定では英語の文と内部の項目名が配列で返る。
@@ -20,6 +22,20 @@ _FIELD_MESSAGES = {
     "password": "パスワードは6〜64文字で入力してください",
     "quantity": "数量は1〜99で指定してください",
 }
+
+
+def origin_allowed(headers) -> bool:
+    """Origin ヘッダが自分のサイト(または CORS で許可したサイト)のものか
+
+    ブラウザは他サイトからのリクエストに必ず Origin を付ける。アプリやテスト用スクリプトは通常送らないので、
+    ないときは通す(アプリは Bearer トークンで認証するため、Cookie を悪用されることがない)。
+    """
+    origin = headers.get("origin")
+    if not origin:
+        return True
+    allowed = [o.strip() for o in settings.cors_origins.split(",") if o.strip() and o.strip() != "*"]
+    host = headers.get("host", "")
+    return origin in allowed or origin in (f"http://{host}", f"https://{host}")
 
 
 async def validation_error(request: Request, exc: RequestValidationError):

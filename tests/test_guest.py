@@ -47,3 +47,10 @@ async def test_guest_name_cannot_be_logged_into(client, make_client):
 async def test_cannot_register_guest_like_name(client):
     r = await client.post("/api/auth/register", json={"username": "ゲスト1234", "password": PW})
     assert r.status_code == 400
+
+
+async def test_other_sites_cannot_log_visitors_in_as_guests(client):
+    r = await client.post("/api/auth/guest", headers={"Origin": "https://evil.example.com"})
+    assert r.status_code == 403 and "set-cookie" not in r.headers
+    r = await client.post("/api/auth/guest", headers={"Origin": "http://127.0.0.1"})
+    assert r.status_code == 200

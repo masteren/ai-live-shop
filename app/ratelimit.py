@@ -23,6 +23,7 @@ class SlidingWindowLimiter:
         self.limit = limit
         self.window = window
         self._hits: "dict[str, deque[float]]" = {}
+        self._next_sweep = 0.0
 
     def _prune(self, key: str, now: float) -> "deque[float]":
         """ウィンドウより古い記録を消す。空になったキーは辞書から外す(メモリが増え続けないように)"""
@@ -35,6 +36,14 @@ class SlidingWindowLimiter:
             del self._hits[key]
         return q
 
+    def _sweep(self, now: float) -> None:
+        """ウィンドウの長さごとに1回、全部のキーを確認して期限切れを消す。
+        _prune は同じキーがもう一度来たときしか働かないので、一度きりのキーはここで消す"""
+        if now >= self._next_sweep:
+            self._next_sweep = now + self.window
+            for key in list(self._hits):
+                self._prune(key, now)
+
     def is_limited(self, key: str) -> bool:
         """記録はせず確認だけ:ウィンドウ内の回数が上限に達しているか"""
         return len(self._prune(key, time.monotonic())) >= self.limit
@@ -42,6 +51,7 @@ class SlidingWindowLimiter:
     def hit(self, key: str) -> bool:
         """1回記録する。上限内なら True、上限を超えていれば False(超えた分は記録しない)"""
         now = time.monotonic()
+        self._sweep(now)
         q = self._prune(key, now)
         if len(q) >= self.limit:
             return False

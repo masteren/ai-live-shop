@@ -113,21 +113,9 @@ async def admin_page():
     return FileResponse(os.path.join(BASE_DIR, "static", "admin.html"))
 
 
-def _origin_allowed(ws: WebSocket) -> bool:
-    """他サイトからの WebSocket 乗っ取り(CSWSH)を防ぐ
-
-    ブラウザは WebSocket の接続時にも Cookie を自動で付けるが、WebSocket は同一オリジンポリシー/CORS の対象外。
-    そのため悪意のあるサイトからも接続でき、利用者の Cookie を使われてしまう。ブラウザからの接続は Origin を確認する。
-    アプリやテスト用スクリプトは通常 Origin を送らない(Bearer トークンで認証する)ので、そのまま通す。
-    """
-    origin = ws.headers.get("origin")
-    if not origin:
-        return True
-    allowed = [o.strip() for o in settings.cors_origins.split(",") if o.strip() and o.strip() != "*"]
-    if origin in allowed:
-        return True
-    host = ws.headers.get("host", "")
-    return origin in (f"http://{host}", f"https://{host}")
+async def _load_history() -> list[dict]:
+    async with SessionLocal() as db:
+        return await recent_comments(db)
 
 
 @app.websocket("/ws/live")
@@ -140,7 +128,8 @@ async def live_ws(ws: WebSocket):
     クライアント → サーバ: {"type":"comment","text":"..."}
     サーバ → クライアント:
       {"type":"history","items":[{"nickname","text","kind","ts"}]}  接続直後に1回:最近のコメント(kind は user/host/bot)
-      ※ comment / host_reply / purchase と履歴には時刻 ts(ISO 8601、UTC)が付く
+      ※ comment / host_reply / purchase と履歴には時刻 ts(ISO 8601、UTC)が付く。
+        保存したコメントには comment_id も付く(履歴と重なった分をサーバ側で除くのに使う)
       {"type":"viewers","count":N}                                   視聴者数
       {"type":"comment","nickname","text"}                           視聴者・BOT のコメント
       {"type":"host_reply","id","nickname","text","product_id","emotion","audio_pending"}  AI主播(文字。先に届く)
@@ -149,13 +138,13 @@ async def live_ws(ws: WebSocket):
       {"type":"products_changed"}                                    商品の変更
       {"type":"error","message"}                                     エラー(この接続にだけ送る)
     """
-    if not _origin_allowed(ws):
+    # 他サイトからの WebSocket 乗っ取り(CSWSH)を防ぐ:ブラウザは接続時にも Cookie を自動で付けるが、
+    # WebSocket は同一オリジンポリシー/CORS の対象外なので、自分で Origin を確認する
+    if not security.origin_allowed(ws.headers):
         await ws.close(code=1008)   # 接続を受け付ける前に閉じる → クライアントには 403 が返る
         return
     raw_token, _ = extract_token(ws.headers, ws.cookies)
-    async with SessionLocal() as db:
-        history = await recent_comments(db)
-    await manager.connect(ws, first={"type": "history", "items": history})
+    await manager.connect(ws, load_history=_load_history)
     try:
         while True:
             raw = await ws.receive_text()
@@ -180,9 +169,11 @@ async def live_ws(ws: WebSocket):
                 continue
             # 保存 → 全員に配信 → AI ホストに渡す(答えるかどうかは応答の方針で決める)
             async with SessionLocal() as db:
-                db.add(Comment(user_id=user.id, nickname=user.username, text=text))
+                comment = Comment(user_id=user.id, nickname=user.username, text=text)
+                db.add(comment)
                 await db.commit()
-            await manager.broadcast({"type": "comment", "nickname": user.username, "text": text})
+            await manager.broadcast({"type": "comment", "comment_id": comment.id,
+                                     "nickname": user.username, "text": text})
             await host.on_comment(user.username, text)
     except WebSocketDisconnect:
         pass

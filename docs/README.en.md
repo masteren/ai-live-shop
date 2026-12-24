@@ -20,7 +20,7 @@ A live-commerce web app and iOS app: the AI host "Hana" answers stream comments 
 | Frontend | HTML / CSS / JavaScript, three.js + three-vrm |
 | iOS | SwiftUI / URLSession / Keychain |
 | Infrastructure | Docker Compose, Nginx, Let's Encrypt |
-| Tests | 189 pytest, 41 E2E, XCUITest, GitHub Actions |
+| Tests | 224 pytest, 44 E2E, XCUITest, GitHub Actions |
 
 Design documents (Japanese): [requirements](design/requirements.md) / [ER diagram](design/er.md) / [sequence](design/sequence.md) / [screen flow](design/screens.md)
 

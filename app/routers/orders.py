@@ -42,7 +42,9 @@ async def checkout(body: CheckoutIn, user: User = Depends(get_current_user), db:
 
     ids = [c.product_id for c in cart]
     # MySQL: SELECT ... FOR UPDATE で行ロック。SQLite はこの句を無視する(本当の保証は下の条件付き UPDATE)
-    prows = await db.execute(select(Product).where(Product.id.in_(ids)).with_for_update())
+    # populate_existing:カートと一緒に読み込んだ商品がセッションに残っているので、ロック後の最新の値(価格・在庫)で上書きする
+    prows = await db.execute(select(Product).where(Product.id.in_(ids)).with_for_update()
+                             .execution_options(populate_existing=True))
     products = {p.id: p for p in prows.scalars()}
 
     # 事前チェック:分かりやすいエラーを返すため(同時に来た場合の最終判定は条件付き UPDATE)

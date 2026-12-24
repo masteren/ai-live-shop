@@ -1,6 +1,8 @@
 """カートの API(ログインしたユーザーごと)"""
+from typing import cast
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import case, delete, select, update
+from sqlalchemy import CursorResult, case, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,19 +32,26 @@ async def add_to_cart(body: CartAdd, user: User = Depends(get_current_user), db:
     # まず追加を試み、すでに行があれば(一意制約 uq_cart_user_product に当たれば)数量の加算に切り替える。
     # 「読んでから書く」をやめ、判定を DB の制約に任せることで、同時リクエストでも重複行・加算漏れが起きない。
     # ※「先に UPDATE、0件なら INSERT」の順にすると、MySQL(InnoDB)ではギャップロック同士でデッドロックする
-    db.add(CartItem(user_id=user_id, product_id=body.product_id, quantity=body.quantity))
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
+    # 加算しようとした行が、その直前に注文や削除で消えていることもある(変わった行数が 0)。そのときは追加からやり直す
+    for _ in range(3):
+        db.add(CartItem(user_id=user_id, product_id=body.product_id, quantity=body.quantity))
+        try:
+            await db.commit()
+            break
+        except IntegrityError:
+            await db.rollback()
         new_qty = case((CartItem.quantity + body.quantity > 99, 99), else_=CartItem.quantity + body.quantity)
-        await db.execute(
+        res = cast(CursorResult, await db.execute(
             update(CartItem)
             .where(CartItem.user_id == user_id, CartItem.product_id == body.product_id)
             .values(quantity=new_qty)             # 加算は DB 内で1文(上限 99)
             .execution_options(synchronize_session=False)
-        )
+        ))
         await db.commit()
+        if res.rowcount:
+            break
+    else:
+        raise HTTPException(409, "カートに追加できませんでした。もう一度お試しください")
 
     rows = await db.execute(select(CartItem).where(CartItem.user_id == user_id))
     return rows.scalars().all()

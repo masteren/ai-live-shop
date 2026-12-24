@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 # ---- 商品 ----
@@ -14,7 +14,7 @@ class ProductBase(BaseModel):
     price: int = Field(ge=0)
     original_price: int = Field(default=0, ge=0)
     stock: int = Field(default=0, ge=0)
-    tag: str = ""
+    tag: str = Field(default="", max_length=30)          # DB の列 String(30) に合わせる
     is_active: bool = True
 
 
@@ -23,15 +23,23 @@ class ProductCreate(ProductBase):
 
 
 class ProductUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     description: Optional[str] = None
     emoji: Optional[str] = Field(default=None, max_length=8)
     image_url: Optional[str] = Field(default=None, max_length=255)
     price: Optional[int] = Field(default=None, ge=0)
     original_price: Optional[int] = Field(default=None, ge=0)
     stock: Optional[int] = Field(default=None, ge=0)
-    tag: Optional[str] = None
+    tag: Optional[str] = Field(default=None, max_length=30)
     is_active: Optional[bool] = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _no_null(cls, v):
+        """変えない項目は送らない決まり。null を明示して送られたときは DB の NOT NULL に当たるので、ここで断る"""
+        if v is None:
+            raise ValueError("null は指定できません")
+        return v
 
 
 class ProductOut(ProductBase):

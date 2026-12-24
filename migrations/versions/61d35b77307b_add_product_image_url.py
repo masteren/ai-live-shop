@@ -19,7 +19,7 @@ down_revision: Union[str, Sequence[str], None] = '0ca0b19dc820'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# 初期商品(app/main.py の SEED_PRODUCTS)と画像の対応
+# 初期商品(app/seed.py の SEED_PRODUCTS)と画像の対応
 SEED_IMAGES = {
     "ワイヤレスイヤホン Pro": "/static/products/earphones.png",
     "ステンレス保温マグ 480ml": "/static/products/mug.png",
