@@ -40,7 +40,7 @@ class AuthSession(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    csrf_token: Mapped[str] = mapped_column(String(64))       # Cookie で認証するときの CSRF 対策(二重送信)
+    csrf_token: Mapped[str] = mapped_column(String(64))       # Cookie で認証するときの CSRF 対策(シンクロナイザートークン)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 

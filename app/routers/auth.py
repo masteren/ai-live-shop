@@ -3,7 +3,7 @@
 ■ 2種類のクライアントと、それぞれのトークンの持ち方(セッション表 auth_sessions は共通)
   - Web ブラウザ: HttpOnly Cookie(lc_session)
       JS から Cookie を読めない → XSS が起きてもトークンは盗まれない(localStorage に置くと XSS で読まれる)
-      SameSite=Lax + CSRF トークンの二重送信 → 他のサイトが Cookie を使ってリクエストを送るのを防ぐ(CSRF)
+      SameSite=Lax + CSRF トークン(シンクロナイザートークン方式) → 他のサイトが Cookie を使ってリクエストを送るのを防ぐ(CSRF)
   - iOS などのアプリ: Authorization: Bearer <token>(POST /api/auth/token で取得)
       ブラウザはこのヘッダを自動で付けないので、CSRF は起きない。CSRF トークンは不要
 
@@ -148,7 +148,7 @@ async def get_current_session(request: Request, db: AsyncSession = Depends(get_d
     if not found:
         raise HTTPException(401, "ログインが必要です")
     user, sess = found
-    # Cookie で認証していて、データを変更するリクエスト → 正しい CSRF トークンが必要(二重送信方式)
+    # Cookie で認証していて、データを変更するリクエスト → 正しい CSRF トークンが必要(シンクロナイザートークン方式)
     if via == "cookie" and request.method not in SAFE_METHODS:
         sent = request.headers.get(CSRF_HEADER, "")
         if not secrets.compare_digest(sent, sess.csrf_token):
@@ -180,14 +180,14 @@ class TokenOut(BaseModel):
 
 async def _authenticate(body: AuthIn, request: Request, db: AsyncSession) -> User:
     key = f"{client_ip(request)}:{body.username}"
-    if login_limiter.is_limited(key):
+    # 先に1回分を記録する。照合のあとで記録すると、同時に送られた分がすべて上限の確認をすり抜ける
+    if not login_limiter.hit(key):
         raise HTTPException(429, "ログイン試行回数が多すぎます。しばらくしてから再度お試しください")
     row = await db.execute(select(User).where(User.username == body.username))
     user = row.scalar_one_or_none()
     # ハッシュ計算は CPU を数十ms 使う。イベントループ上で直接実行すると、その間ほかの全リクエストと
     # WebSocket の配信が止まるので、別スレッドで実行する
     if user is None or not await asyncio.to_thread(verify_password, body.password, user.password_hash):
-        login_limiter.hit(key)
         raise HTTPException(401, "ユーザー名またはパスワードが正しくありません")
     login_limiter.reset(key)
     if needs_rehash(user.password_hash):

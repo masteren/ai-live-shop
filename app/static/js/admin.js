@@ -81,10 +81,16 @@ function rowHtml(p){
     </td></tr>`;
 }
 
-function collect(tr){
-  const g = (c) => tr.querySelector('.f-'+c).value;
+function collect(tr, prop='value'){
+  const g = (c) => tr.querySelector('.f-'+c)[prop];
   return { emoji:g('emoji'), name:g('name'), description:g('description'),
     price:+g('price')||0, original_price:+g('original_price')||0, stock:+g('stock')||0, tag:g('tag') };
+}
+
+// 変えた項目だけを送る。全項目を送ると、画面を開いたあとに売れた分の在庫が元の数に戻ってしまう
+function changed(tr){
+  const now = collect(tr), before = collect(tr, 'defaultValue');
+  return Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== before[k]));
 }
 
 function bindRows(){
@@ -97,7 +103,9 @@ function bindRows(){
         await api('/api/admin/products', { method:'POST', body: JSON.stringify(body) });
         msg('商品を登録しました');
       } else if (act === 'save'){
-        await api(`/api/admin/products/${id}`, { method:'PATCH', body: JSON.stringify(collect(tr)) });
+        const body = changed(tr);
+        if (!Object.keys(body).length){ msg('変更はありません'); return; }
+        await api(`/api/admin/products/${id}`, { method:'PATCH', body: JSON.stringify(body) });
         msg('保存しました');
       } else if (act === 'toggle'){
         const active = !tr.classList.contains('inactive');

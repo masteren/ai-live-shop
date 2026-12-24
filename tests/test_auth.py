@@ -1,4 +1,5 @@
 """認証:パスワードハッシュ / Cookie+CSRF / Bearer / 有効期限 / ログアウト / 総当たり対策"""
+import asyncio
 from datetime import timedelta
 
 from sqlalchemy import update
@@ -99,6 +100,15 @@ async def test_login_brute_force_lockout(client, make_client):
         assert r.status_code == 401
     r = await attacker.post("/api/auth/login", json={"username": "taro", "password": PW})
     assert r.status_code == 429
+
+
+async def test_login_lockout_holds_for_simultaneous_requests(client, make_client):
+    await register(client)
+    attacker = await make_client()
+    res = await asyncio.gather(*[
+        attacker.post("/api/auth/login", json={"username": "taro", "password": f"bad{i}xx"}) for i in range(20)])
+    codes = [r.status_code for r in res]
+    assert codes.count(401) == 5 and codes.count(429) == 15
 
 
 # ---------- パスワードハッシュの強度と移行 ----------
