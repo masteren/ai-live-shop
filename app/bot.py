@@ -157,9 +157,11 @@ class DanmakuBot:
             text = self._pick(ask)
             try:
                 async with SessionLocal() as db:
-                    db.add(Comment(nickname=nickname, text=text, is_bot=True))
+                    comment = Comment(nickname=nickname, text=text, is_bot=True)
+                    db.add(comment)
                     await db.commit()
-                await manager.broadcast({"type": "comment", "nickname": nickname, "text": text})
+                await manager.broadcast({"type": "comment", "comment_id": comment.id,
+                                         "nickname": nickname, "text": text})
                 # 質問の形なら AI ホストに渡す。雑談はキューに入れない(LLM を使わない)
                 if ask or looks_like_question(text):
                     await host.on_comment(nickname, text, is_bot=True)

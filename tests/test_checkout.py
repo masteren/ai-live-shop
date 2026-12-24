@@ -1,6 +1,8 @@
 """下単:在庫の原子的減算・ロールバック・同時購入での売り越し防止"""
 import asyncio
 
+import pytest
+
 from conftest import ADMIN, register
 
 
@@ -123,3 +125,55 @@ async def test_order_history_is_limited(client):
     assert len(all_orders) == 3 and [o["id"] for o in two] == [o["id"] for o in all_orders[:2]]
     assert all_orders[0]["id"] > all_orders[-1]["id"]                # 新しい順
     assert (await client.get("/api/orders?limit=1000")).status_code == 422
+
+
+async def test_cart_line_removed_midway_is_added_again(client, monkeypatch):
+    """追加が一意制約に当たった直後に、その行が消えた場合:数量を黙って捨てず、追加し直す"""
+    from sqlalchemy import delete
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from app.database import SessionLocal
+    from app.models import CartItem
+    csrf = await register(client)
+    await client.post("/api/cart", headers=csrf, json={"product_id": 1, "quantity": 1})
+    original, fired = AsyncSession.rollback, []
+
+    async def rollback_then_remove(self):
+        await original(self)
+        if not fired:
+            fired.append(1)
+            async with SessionLocal() as other:
+                await other.execute(delete(CartItem))
+                await other.commit()
+    monkeypatch.setattr(AsyncSession, "rollback", rollback_then_remove)
+    r = await client.post("/api/cart", headers=csrf, json={"product_id": 1, "quantity": 2})
+    assert r.status_code == 200 and fired
+    assert [i["quantity"] for i in r.json()] == [2]
+
+
+async def test_order_uses_the_price_read_after_the_lock(client, monkeypatch):
+    """カートを読んだあとに価格が変わったら、ロック後に読み直した価格で注文を作る"""
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from app.database import SessionLocal
+    from app.models import Product
+    csrf = await register(client)
+    await client.post("/api/cart", headers=csrf, json={"product_id": 1, "quantity": 1})
+    original, fired = AsyncSession.execute, []
+
+    async def change_price_before_lock(self, stmt, *a, **k):
+        if getattr(stmt, "_for_update_arg", None) is not None and not fired:
+            fired.append(1)
+            async with SessionLocal() as other:
+                await original(other, update(Product).where(Product.id == 1).values(price=100))
+                await other.commit()
+        return await original(self, stmt, *a, **k)
+    monkeypatch.setattr(AsyncSession, "execute", change_price_before_lock)
+    r = await client.post("/api/orders/checkout", headers=csrf, json={})
+    assert r.status_code == 200 and fired
+    assert r.json()["total"] == 100
+
+
+@pytest.mark.parametrize("body", [{"name": None}, {"name": ""}, {"stock": None}, {"tag": "あ" * 31}])
+async def test_admin_patch_rejects_values_the_db_cannot_store(client, body):
+    r = await client.patch("/api/admin/products/1", headers=ADMIN, json=body)
+    assert r.status_code == 422

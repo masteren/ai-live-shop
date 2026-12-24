@@ -2,6 +2,7 @@
 import asyncio
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import update
 
 from app.database import SessionLocal
@@ -258,3 +259,15 @@ async def test_pages_have_content_security_policy(client):
         assert not re.search(r'<script(?![^>]*(\bsrc=|type="importmap"))[^>]*>', page)
         assert not re.search(r"\son[a-z]+=", page)
     assert "content-security-policy" not in (await client.get("/api/products")).headers
+
+
+@pytest.mark.parametrize("name", ["花奈", "ハナ", "ハナ", "_ハナ_", "花奈_公式", "お知らせ", "運営スタッフ", "Shopper_JP"])
+async def test_names_used_by_the_stream_are_reserved(client, name):
+    r = await client.post("/api/auth/register", json={"username": name, "password": PW})
+    assert r.status_code == 400
+
+
+@pytest.mark.parametrize("name", ["ハナコ", "花子", "hanako"])
+async def test_similar_ordinary_names_are_allowed(client, name):
+    r = await client.post("/api/auth/register", json={"username": name, "password": PW})
+    assert r.status_code == 200

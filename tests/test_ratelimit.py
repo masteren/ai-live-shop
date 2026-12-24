@@ -39,3 +39,15 @@ def test_empty_keys_are_removed(monkeypatch):
     t[0] = 6.0
     assert not lim.is_limited("x")
     assert "x" not in lim._hits       # メモリが増え続けない
+
+
+def test_keys_used_only_once_are_swept(monkeypatch):
+    """二度と来ないキーも、ウィンドウが過ぎれば消える"""
+    t = [100.0]
+    monkeypatch.setattr(ratelimit.time, "monotonic", lambda: t[0])
+    lim = SlidingWindowLimiter(limit=1, window=5)
+    for i in range(100):
+        lim.hit(f"ip{i}")
+    t[0] += 6.0
+    lim.hit("next")
+    assert list(lim._hits) == ["next"]

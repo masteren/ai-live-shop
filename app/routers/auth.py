@@ -21,6 +21,7 @@
 import asyncio
 import hashlib
 import secrets
+import unicodedata
 from datetime import timedelta
 from typing import Optional, Tuple, cast
 
@@ -30,10 +31,12 @@ from sqlalchemy import CursorResult, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..bot import BOT_NAMES
 from ..config import settings
 from ..database import SessionLocal, get_db
 from ..models import AuthSession, User, now_utc
 from ..ratelimit import SlidingWindowLimiter, client_ip
+from ..security import origin_allowed
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -43,6 +46,18 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 GUEST_PREFIX = "ゲスト"
 NO_PASSWORD = "!"         # ゲストの password_hash。_parse_hash で形式エラーになるので、どんなパスワードとも一致しない
+
+# 配信側の表示名。視聴者が名乗ると、AI ホストやお知らせの発言に見えてしまう
+_RESERVED_PARTS = ("花奈", "お知らせ", "運営", "公式")                    # 含むだけで不可
+_RESERVED_NAMES = {n.casefold() for n in (settings.host_name, "ハナ", "はな", "hana", *BOT_NAMES)}
+
+
+def is_reserved_name(username: str) -> bool:
+    """配信側の名前と紛らわしいか。全角・半角、大文字・小文字、区切り記号の違いは無視して比べる"""
+    name = unicodedata.normalize("NFKC", username).casefold()
+    return (name in _RESERVED_NAMES or name.strip("-_") in _RESERVED_NAMES
+            or any(part in name for part in _RESERVED_PARTS))
+
 
 login_limiter = SlidingWindowLimiter(settings.login_fail_limit, settings.login_fail_window)
 register_limiter = SlidingWindowLimiter(settings.register_limit, settings.register_window)
@@ -217,7 +232,12 @@ async def _create_guest(request: Request, db: AsyncSession) -> User:
 # ---------- エンドポイント ----------
 @router.post("/guest", response_model=WebAuthOut)
 async def guest(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    """Web 用:登録せずにゲストとして参加する(Cookie を設定)"""
+    """Web 用:登録せずにゲストとして参加する(Cookie を設定)
+
+    本文のない POST は、他のサイトのフォームからも送れる。Cookie を上書きされて別人としてログインした状態に
+    ならないよう、送信元を確認する(本文が JSON の /login と /register は、フォームからは送れない)"""
+    if not origin_allowed(request.headers):
+        raise HTTPException(403, "このページからは参加できません")
     user = await _create_guest(request, db)
     raw, sess = await _create_session(db, user)
     _set_session_cookie(response, raw)
@@ -237,6 +257,8 @@ async def register(body: AuthIn, request: Request, response: Response, db: Async
     """Web 用:新規登録して、そのままログインする(Cookie を設定)"""
     if body.username.startswith(GUEST_PREFIX):
         raise HTTPException(400, f"「{GUEST_PREFIX}」で始まるユーザー名は使えません")
+    if is_reserved_name(body.username):
+        raise HTTPException(400, "このユーザー名は使えません。別の名前を入力してください")
     if not register_limiter.hit(client_ip(request)):
         raise HTTPException(429, "登録の回数が多すぎます。しばらくしてから再度お試しください")
     exists = await db.execute(select(User).where(User.username == body.username))

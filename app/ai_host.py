@@ -113,10 +113,10 @@ _FAKE_REFERRAL_RE = re.compile(
 
 
 def strip_fake_referrals(reply: str) -> str:
-    """「詳しくは公式サイトで」のような、存在しない案内先に触れた文を取り除く"""
+    """「詳しくは公式サイトで」のような、存在しない案内先に触れた文を取り除く。残る文がなければ空文字を返す(呼び出し側でルール応答に切り替える)"""
     sentences = [x for x in re.split(r"(?<=[。!?!?])|(?<=\.)(?=\s)", reply) if x.strip()]
     kept = [x for x in sentences if not _FAKE_REFERRAL_RE.search(x)]
-    return "".join(kept).strip() if kept else reply
+    return "".join(kept).strip()
 
 
 # 日本語以外の返答で使わせない表現:外貨への換算と「7折」(数字だけなら別の商品情報の値と偶然一致してしまう)
@@ -135,9 +135,21 @@ def facts_are_consistent(reply: str, products, product=None) -> bool:
     日本語以外の返答は、単位の書き方を言語ごとに網羅できないので、より厳しく確認する:
     文中のすべての数字が、商品データか店舗情報に実在する値でなければ使わない。
 
-    話題の商品(product)が分かっているときは、その商品の値とだけ照合する
-    (実際に、イヤホンの割引 38% を、別の商品の割引と同じ 30% と答えた例があった)。"""
-    products = [product] if product is not None else products
+    話題の商品が分かっているときは、その商品の値とだけ照合する
+    (実際に、イヤホンの割引 38% を、別の商品の割引と同じ 30% と答えた例があった)。
+    話題の商品は、まず文に出てくる商品名で決める。LLM が返す product_id(product)は間違っていることも
+    null のこともあるので、商品名が出てこないときだけ使う。"""
+    current = [product] if product is not None else list(products)
+    for sentence in re.split(r"(?<=[。!?!?\n])", reply):
+        named = host_rules.products_named(sentence, products)
+        current = named or current         # 商品名のない文は、前の文の続きとして見る
+        if not _numbers_match(sentence, current, host_rules.is_japanese(reply)):
+            return False
+    return True
+
+
+def _numbers_match(reply: str, products, japanese: bool) -> bool:
+    """1つの文の数字が、渡された商品のどれかの値と一致するか"""
     prices = {p.price for p in products} | {p.original_price for p in products}
     rates = {host_rules.off_rate(p.price, p.original_price) for p in products}
     stocks = {p.stock for p in products}
@@ -151,7 +163,7 @@ def facts_are_consistent(reply: str, products, product=None) -> bool:
     for m in re.finditer(r"(?:在庫|残り)[^。]{0,8}?(\d+)\s*点", text):
         if int(m.group(1)) not in stocks:
             return False
-    if host_rules.is_japanese(reply):
+    if japanese:
         return True
     if _OTHER_CURRENCY_RE.search(text):
         return False
@@ -289,13 +301,17 @@ class AIHost:
         reply_id = secrets.token_hex(6)
         # VOICEVOX は日本語しか読めないので、日本語以外の返答は文字だけにする
         has_voice = tts.name != "none" and host_rules.is_japanese(text)
+        comment_id = None
         if save:
             async with SessionLocal() as db:
-                db.add(Comment(nickname=settings.host_name, text=text, is_host=True))
+                comment = Comment(nickname=settings.host_name, text=text, is_host=True)
+                db.add(comment)
                 await db.commit()
+                comment_id = comment.id
         await manager.broadcast({
             "type": "host_reply",
             "id": reply_id,
+            "comment_id": comment_id,
             "nickname": settings.host_name,
             "text": text,
             "product_id": product_id,
@@ -345,7 +361,10 @@ class AIHost:
 
             reply, product_id, emotion = parsed
             product = next((p for p in products if p.id == product_id), None)
-            if not facts_are_consistent(reply, products, product):
+            # LLM が商品を示さなかったときは、質問に出てきた商品(1つだけなら)の話として確かめる
+            asked = host_rules.products_named(question, products)
+            topic = product or (asked[0] if len(asked) == 1 else None)
+            if not facts_are_consistent(reply, products, topic):
                 # 数字が DB と違う返答は視聴者に見せない(履歴にも残さない)
                 logger.warning("LLM の返答の数字が商品データと一致しません: %.80r", reply)
                 problem = "数字が商品データと違います。価格・割引率・在庫数は「販売中の商品」の値をそのまま使ってください"
@@ -360,6 +379,9 @@ class AIHost:
                                       {"role": "user", "content": f"[検証エラー] {problem}"}]
                 continue
             reply = strip_fake_referrals(reply)
+            if not reply:
+                logger.warning("LLM の返答が存在しない案内先だけだったため、使いません: %.80r", parsed[0])
+                return fallback()
             self.history = messages + [{"role": "assistant", "content": raw}]
             return reply, product_id, adjust_emotion(reply, product, emotion)
         return fallback()

@@ -300,8 +300,11 @@ function focusAsk(){ $('live').scrollIntoView(); setTimeout(()=>$('input').focus
 $('heroAsk').onclick = focusAsk;
 $('askBubble').onclick = focusAsk;
 // 右下の丸いボタンは、ライブ欄が画面に見えている間は隠す(送信ボタンに重なる。見えているなら不要)
-new IntersectionObserver(([e])=>{ $('askBubble').classList.toggle('away', e.isIntersecting); }, { threshold: 0.25 })
-  .observe(document.querySelector('.livegrid'));
+// 対応していないブラウザでは出したままにする(ここで例外になると、このあとのカートや送信の処理まで登録されない)
+if ('IntersectionObserver' in window){
+  new IntersectionObserver(([e])=>{ $('askBubble').classList.toggle('away', e.isIntersecting); }, { threshold: 0.25 })
+    .observe(document.querySelector('.livegrid'));
+}
 
 // ================= カート =================
 async function refreshCart(){

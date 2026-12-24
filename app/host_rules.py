@@ -161,6 +161,13 @@ def find_product(text: str, products: Sequence) -> Optional[Any]:
     return None
 
 
+def products_named(text: str, products: Iterable) -> List[Any]:
+    """文中に名前(略称を含む)が出てくる商品をすべて返す。
+    「保温」のような漢字2文字は、商品名ではなく性質の説明にも使われるので数えない"""
+    return [p for p in products
+            if any(kw in text for kw in product_keywords(p.name) if not re.fullmatch(r"[一-龠々]{2}", kw))]
+
+
 def detect_intent(text: str) -> Optional[str]:
     for name, pat in INTENTS:
         if pat.search(text):
